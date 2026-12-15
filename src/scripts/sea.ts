@@ -185,7 +185,24 @@ const FISH = sprite([
 // ── Escena ────────────────────────────────────────────────────────────────
 export function startSea(canvas: HTMLCanvasElement) {
   let lure: LureId = 'boya';
-  let swap = -1; // momento del cambio, para el pequeño chapoteo
+  let nextLure: LureId = 'boya';
+  let now = 0;
+  // Lanzamiento: idle → reel (recoger) → windup (caña atrás) → flight (vuelo) → land (chapoteo) → idle
+  type Phase = 'idle' | 'reel' | 'windup' | 'flight' | 'land';
+  let phase: Phase = 'idle', phaseAt = 0;
+  type Pt = { x: number; y: number };
+  let spot: Pt | null = null; // dónde flota el señuelo
+  let target: Pt = { x: 0, y: 0 };
+  let release: Pt = { x: 0, y: 0 }; // punta de la caña al soltar
+  let reelFrom: Pt = { x: 0, y: 0 };
+  let flightDur = 0.8;
+  let lastTip: Pt = { x: 0, y: 0 };
+  let dockTop = 0;
+  type Drop = { x: number; y: number; vx: number; vy: number; z: number; vz: number };
+  let splash: { x: number; y: number; at: number; drops: Drop[] } | null = null;
+  const go = (ph: Phase) => { phase = ph; phaseAt = now; };
+  const ease = (p: number) => 1 - (1 - p) * (1 - p);
+  const ROD = 36;
   const ctx = canvas.getContext('2d')!;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let W = 0, H = 0, img: ImageData, buf: Uint32Array;
@@ -212,6 +229,8 @@ export function startSea(canvas: HTMLCanvasElement) {
     canvas.width = W;
     canvas.height = H;
     ctx.imageSmoothingEnabled = false;
+    spot = null;
+    phase = 'idle';
     img = ctx.createImageData(W, H);
     buf = new Uint32Array(img.data.buffer);
     fish = Array.from({ length: 5 }, (_, i) => ({
@@ -384,33 +403,112 @@ export function startSea(canvas: HTMLCanvasElement) {
     blit(shadow(FISHER), fx + 2, fy + 2);
     blit(FISHER, fx, fy);
 
+    dockTop = top;
+    const hx = fx + FISHER.w - 1, hy = fy + 6; // mano
+    if (!spot) spot = { x: hx + 38, y: hy - 70 };
+
+    // fase y progreso
+    const el = now - phaseAt;
+    if (phase === 'reel' && el >= 0.45) { lure = nextLure; go('windup'); }
+    else if (phase === 'windup' && el >= 0.38) { release = { ...lastTip }; go('flight'); }
+    else if (phase === 'flight' && el >= flightDur) {
+      spot = { ...target };
+      splash = {
+        x: target.x, y: target.y, at: now,
+        drops: Array.from({ length: 12 }, (_, k) => {
+          const a = (k / 12) * 6.283 + Math.random() * 0.4, v = 10 + Math.random() * 14;
+          return { x: target.x, y: target.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, z: 0, vz: 18 + Math.random() * 14 };
+        }),
+      };
+      go('land');
+    } else if (phase === 'land' && el >= 0.5) go('idle');
+    const pe = now - phaseAt;
+
+    // ángulo de la caña: 0 = tumbada hacia delante, π/2 = vertical, >π/2 = por detrás de la cabeza
+    let theta = 0.6;
+    if (phase === 'windup') theta = 0.6 + (2.5 - 0.6) * ease(Math.min(1, pe / 0.38));
+    else if (phase === 'flight') theta = pe < 0.12 ? 2.5 - (2.5 - 0.3) * ease(pe / 0.12) : 0.3;
+    else if (phase === 'land') theta = 0.3 + 0.3 * Math.min(1, pe / 0.5);
+    const aim = phase === 'windup' || phase === 'flight' ? target : spot;
+    let dx0 = aim.x - hx, dy0 = aim.y - hy;
+    const dl = Math.hypot(dx0, dy0) || 1;
+    dx0 /= dl; dy0 /= dl;
+    const reach = ROD * Math.cos(theta), lift = ROD * Math.sin(theta);
+    const tipX = hx + dx0 * reach, tipY = hy + dy0 * reach;
+    lastTip = { x: tipX, y: tipY };
+
+    // sombra de la caña: se separa cuanto más levantada está
+    const so = 1 + lift * 0.22;
+    line(hx + 1, hy + 1, tipX + so, tipY + so, 'rgba(3,70,84,0.45)');
     // caña: mango oscuro, carrete y vara clara
-    const hx = fx + FISHER.w - 1, hy = fy + 6;
-    const tipX = hx + 16, tipY = hy - 26;
-    line(hx, hy, hx + 3, hy - 5, '#5a3a22');
-    put(hx + 1, hy - 2, '#c0c6cc');
-    put(hx + 2, hy - 2, '#8a9096');
-    line(hx + 3, hy - 5, tipX, tipY, '#d9c39a');
+    const hdx = dx0 * 4 * Math.cos(theta), hdy = dy0 * 4 * Math.cos(theta);
+    line(hx, hy, hx + hdx, hy + hdy, '#5a3a22');
+    put(hx + hdx * 0.5 - dy0, hy + hdy * 0.5 + dx0, '#c0c6cc');
+    line(hx + hdx, hy + hdy, tipX, tipY, '#d9c39a');
     put(tipX, tipY, '#e5484d');
 
-    // sedal y flotador meciéndose
-    const bx = tipX + 22 + Math.sin(t * 0.7) * 1.5;
-    const by = tipY - 44 + Math.sin(t * 1.6) * 1.2;
-    line(tipX, tipY, bx + 1, by + 2, 'rgba(3,70,84,0.9)');
-    for (let k = 0; k < 2; k++) {
-      const p = (t * 0.6 + k * 0.5) % 1;
-      ring(bx + 2, by + 3, 3 + p * 7, 2 + p * 4, 0.85 * (1 - p));
-    }
+    // posición del señuelo según la fase
     const L = LURES[lure];
-    const lx = bx + 2 - Math.floor(L.w / 2), ly = by + 1 - Math.floor(L.h / 3);
-    blit(shadow(L), lx + 1, ly + 1);
-    blit(L, lx, ly);
-    // chapoteo al cambiar de señuelo
-    if (swap >= 0 && t - swap < 0.6) {
-      const p = (t - swap) / 0.6;
-      ring(bx + 2, by + 3, 2 + p * 10, 1 + p * 6, 1 - p);
-      ring(bx + 2, by + 3, 1 + p * 6, 1 + p * 4, 1 - p);
+    let lx = spot.x, ly = spot.y, lz = 0; // lz = altura sobre el agua
+    if (phase === 'idle' || phase === 'land') {
+      lx += Math.sin(now * 0.7) * 1.2;
+      ly += Math.sin(now * 1.6) * 1;
+    } else if (phase === 'reel') {
+      const p = Math.min(1, pe / 0.45);
+      const q = p * p;
+      lx = reelFrom.x + (tipX - reelFrom.x) * q;
+      ly = reelFrom.y + (tipY - reelFrom.y) * q;
+      lz = p > 0.75 ? (p - 0.75) * 4 * lift : 0;
+      // estela al arrastrarlo
+      if (p < 0.8 && hash(Math.round(lx), Math.round(ly), 3) < 0.9) ring(lx + 1, ly + 2, 2, 1, 0.8);
+    } else if (phase === 'windup') {
+      lx = tipX; ly = tipY; lz = lift; // colgando de la punta
+    } else if (phase === 'flight') {
+      const p = Math.min(1, pe / flightDur);
+      const d = Math.hypot(target.x - release.x, target.y - release.y);
+      lx = release.x + (target.x - release.x) * p;
+      ly = release.y + (target.y - release.y) * p;
+      lz = Math.sin(Math.PI * p) * (12 + d * 0.18) + (1 - p) * lift * 0.6;
     }
+
+    // ondas del señuelo flotando
+    if (phase === 'idle') {
+      for (let k = 0; k < 2; k++) {
+        const p = (now * 0.6 + k * 0.5) % 1;
+        ring(lx + 2, ly + 3, 3 + p * 7, 2 + p * 4, 0.85 * (1 - p));
+      }
+    }
+    // chapoteo: anillos y gotas que suben y caen
+    if (splash) {
+      const p = (now - splash.at) / 0.9;
+      if (p >= 1) splash = null;
+      else {
+        ring(splash.x + 2, splash.y + 3, 2 + p * 14, 1 + p * 8, 1 - p);
+        ring(splash.x + 2, splash.y + 3, 1 + p * 8, 1 + p * 5, 1 - p);
+        const dt = 1 / 24;
+        for (const d of splash.drops) {
+          d.x += d.vx * dt; d.y += d.vy * dt; d.vz -= 70 * dt; d.z = Math.max(0, d.z + d.vz * dt);
+          if (d.z > 0) {
+            put(d.x + 2, d.y + 3 - d.z * 0.6, '#ffffff');
+            put(d.x + 3, d.y + 4, 'rgba(3,70,84,0.35)');
+          }
+        }
+      }
+    }
+
+    // sedal: de la punta al señuelo, con algo de comba si está flojo
+    const sx = lx + 2, sy = ly + 1 - lz * 0.6;
+    if (phase === 'flight' || phase === 'windup') line(tipX, tipY, sx, sy, 'rgba(3,70,84,0.9)');
+    else {
+      const mx = (tipX + sx) / 2 + 2, my = (tipY + sy) / 2 + 3;
+      line(tipX, tipY, mx, my, 'rgba(3,70,84,0.9)');
+      line(mx, my, sx, sy, 'rgba(3,70,84,0.9)');
+    }
+
+    // señuelo y su sombra (la sombra se queda en el agua, el señuelo sube)
+    const ox = Math.floor(L.w / 2), oy = Math.floor(L.h / 3);
+    blit(shadow(L), lx + 2 - ox + 1 + lz * 0.15, ly + 1 - oy + 1 + lz * 0.15);
+    blit(L, lx + 2 - ox, ly + 1 - oy - lz * 0.6);
   }
 
   // línea pixelada (Bresenham)
@@ -432,6 +530,7 @@ export function startSea(canvas: HTMLCanvasElement) {
   let last = 0;
   function frame(ms: number) {
     const t = reduced ? 0 : ms / 1000;
+    now = ms / 1000;
     if (reduced || ms - last > 1000 / 24) { // 24 fps: estética de juego antiguo y poco consumo
       const dt = Math.min(0.1, (ms - last) / 1000);
       last = ms;
@@ -445,11 +544,30 @@ export function startSea(canvas: HTMLCanvasElement) {
   }
   requestAnimationFrame(frame);
 
+  function cast(x: number, y: number) {
+    if (!spot) return;
+    // dentro de la pantalla, por delante del muelle y no pegado al pescador
+    target = {
+      x: Math.max(6, Math.min(W - 10, x)),
+      y: Math.max(8, Math.min(dockTop - 24, y)),
+    };
+    const d = Math.hypot(target.x - lastTip.x, target.y - lastTip.y);
+    flightDur = 0.45 + Math.min(0.6, d / 260);
+    if (reduced) { lure = nextLure; spot = { ...target }; phase = 'idle'; frame(0); return; }
+    reelFrom = { ...spot };
+    go('reel');
+  }
+
+  canvas.addEventListener('click', (e) => {
+    if (phase !== 'idle') return;
+    cast(e.clientX / PX, e.clientY / PX);
+  });
+
   return {
     setLure(id: LureId) {
-      lure = id;
-      swap = reduced ? -1 : performance.now() / 1000;
-      if (reduced) frame(0);
+      nextLure = id;
+      if (phase === 'idle' && spot) cast(spot.x, spot.y);
+      else lure = id;
     },
   };
 }
