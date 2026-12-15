@@ -1,15 +1,22 @@
-// Mar pixel art visto desde arriba: olas procedurales cuantizadas a una paleta corta.
+// Mar pixel art visto desde arriba.
+// Agua: dos capas de cáusticas Voronoi + zonas profundas con dithering Bayer + sombras de nubes.
+// Encima: rocas, peces, muelle, pescador, caña y flotador, todos como sprites dibujados a mano.
 
-const PX = 6; // tamaño de cada "píxel" en pantalla
+const PX = 4; // tamaño de cada "píxel" en pantalla
 
-// Paleta tomada de la referencia: agua turquesa, sombra y espuma
-const pack = (hex: number) => (255 << 24) | ((hex & 0xff) << 16) | (hex & 0xff00) | (hex >> 16);
-const WATER = pack(0x11aec1);
-const SHADE = pack(0x048d9f);
-const FOAM_C = pack(0xd4f9ff);
-const GLINT = pack(0xffffff);
+// ── Paleta ────────────────────────────────────────────────────────────────
+const hex = (h: number) => (255 << 24) | ((h & 0xff) << 16) | (h & 0xff00) | (h >> 16);
+// rampa del agua, de lo más profundo a la espuma
+const RAMP = [0x04415a, 0x05607a, 0x067a8f, 0x048d9f, 0x11aec1, 0x5fd3df, 0xd4f9ff, 0xffffff].map(hex);
+const BASE = 4; // agua normal (#11aec1, el color de la referencia)
+const FOAM = 6;
+const GLINT = 7;
 
-// Ruido de valor tileable
+// Matriz Bayer 4×4 para degradados tramados
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+const bayer = (x: number, y: number) => BAYER[(y & 3) * 4 + (x & 3)];
+
+// ── Ruido ─────────────────────────────────────────────────────────────────
 const N = 64;
 const grid = new Float32Array(N * N);
 for (let i = 0; i < grid.length; i++) grid[i] = Math.random();
@@ -29,112 +36,321 @@ const hash = (x: number, y: number, s: number) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 };
 
+// ── Sprites ───────────────────────────────────────────────────────────────
+type Sprite = { w: number; h: number; c: HTMLCanvasElement };
+function sprite(rows: string[], pal: Record<string, string>): Sprite {
+  const h = rows.length, w = rows[0].length;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d')!;
+  rows.forEach((r, y) => [...r].forEach((ch, x) => {
+    if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); }
+  }));
+  return { w, h, c };
+}
+function silhouette(s: Sprite, color: string): Sprite {
+  const c = document.createElement('canvas');
+  c.width = s.w; c.height = s.h;
+  const g = c.getContext('2d')!;
+  g.drawImage(s.c, 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = color;
+  g.fillRect(0, 0, s.w, s.h);
+  return { w: s.w, h: s.h, c };
+}
+
+const OUT = '#1d1410';
+// Pescador visto desde arriba, mirando al mar (arriba), sombrero de paja y brazo derecho con la caña
+const FISHER = sprite([
+  '.....oooooo.......',
+  '...oohhhhhhoo.....',
+  '..ohhhhhhhhhho....',
+  '.ohhhbbbbbbhhho...',
+  '.ohhbHHllHHbhho...',
+  '.ohhbHlllHHbhho.ok',
+  '.ohhbHHHHHHbhhookk',
+  '.ohhhbbbbbbhhhoskk',
+  '..ohhhhhhhhhhoss o',
+  '..ooHhhhhhhHoosso.',
+  '.osSoooooooooSsso.',
+  'ossssswwssssssSo..',
+  'oSssssswsssssSSo..',
+  'oSSsssssssssSSSo..',
+  '.oSSSSSSSSSSSSo...',
+  '..oppppppppppo....',
+  '..oPPpppppPPPo....',
+  '...oooooooooo.....',
+], {
+  o: OUT, h: '#e8c170', H: '#c99a4a', l: '#f6dc9b', b: '#b5453a',
+  s: '#3d6fb6', S: '#2a4f8a', w: '#6f98d6', k: '#f0b98d', p: '#4a4a63', P: '#34344a',
+});
+
+const ROCK = sprite([
+  '....ooooo.....',
+  '..oommmLLoo...',
+  '.ommmmLLLllo..',
+  'omgmmLLlllllo.',
+  'omggLLllllllo.',
+  'oggrrlllllrro.',
+  'ogrrrrlrrrrro.',
+  '.odrrrrrrrrdo.',
+  '..oddddddddo..',
+  '...oooooooo...',
+], { o: '#20302f', m: '#4f8a4a', g: '#3c6e3d', L: '#9aa7a0', l: '#7e8c86', r: '#626f6b', d: '#465250' });
+
+const ROCK_S = sprite([
+  '..oooo..',
+  '.omLLlo.',
+  'omgllllo',
+  'ogrrlrro',
+  '.odrrdo.',
+  '..oooo..',
+], { o: '#20302f', m: '#4f8a4a', g: '#3c6e3d', L: '#9aa7a0', l: '#7e8c86', r: '#626f6b', d: '#465250' });
+
+const BOBBER = sprite([
+  '.oo.',
+  'orro',
+  'oRro',
+  'owwo',
+  '.oo.',
+], { o: OUT, r: '#e5484d', R: '#ff8a7a', w: '#f5f1e8' });
+
+const FISH = sprite([
+  '..xxxx....',
+  '.xxxxxxx.x',
+  'xxxxxxxxxx',
+  '.xxxxxxx.x',
+  '..xxxx....',
+], { x: '#000' });
+
+// ── Escena ────────────────────────────────────────────────────────────────
 export function startSea(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d')!;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let W = 0, H = 0, img: ImageData, buf: Uint32Array;
+
+  const shadowOf = new Map<Sprite, Sprite>();
+  const shadow = (s: Sprite) => {
+    if (!shadowOf.has(s)) shadowOf.set(s, silhouette(s, 'rgba(3,70,84,0.55)'));
+    return shadowOf.get(s)!;
+  };
+  const fishShade = silhouette(FISH, 'rgba(3,60,76,0.55)');
+
+  type Rock = { fx: number; fy: number; s: Sprite };
+  const rocks: Rock[] = [
+    { fx: 0.12, fy: 0.42, s: ROCK }, { fx: 0.16, fy: 0.5, s: ROCK_S },
+    { fx: 0.86, fy: 0.66, s: ROCK }, { fx: 0.74, fy: 0.16, s: ROCK_S },
+  ];
+
+  type Fish = { x: number; y: number; a: number; v: number; turn: number };
+  let fish: Fish[] = [];
 
   function resize() {
     W = Math.ceil(innerWidth / PX);
     H = Math.ceil(innerHeight / PX);
     canvas.width = W;
     canvas.height = H;
+    ctx.imageSmoothingEnabled = false;
     img = ctx.createImageData(W, H);
     buf = new Uint32Array(img.data.buffer);
+    fish = Array.from({ length: 5 }, (_, i) => ({
+      x: W * (0.15 + 0.7 * Math.random()), y: H * (0.1 + 0.55 * Math.random()),
+      a: Math.random() * 6.283, v: 3 + Math.random() * 3, turn: i,
+    }));
   }
   resize();
   addEventListener('resize', resize);
 
-  // Voronoi animado: devuelve F2 - F1 (distancia al borde entre celdas)
-  const CELL = 24;
-  function edge(x: number, y: number, t: number) {
-    // ondulación suave para que la red de espuma no sea rígida
-    const wx = x + (noise(x * 0.06, y * 0.06 + t * 0.25) - 0.5) * 9;
-    const wy = y + (noise(x * 0.06 + 17, y * 0.06 - t * 0.25) - 0.5) * 9 - t * 1.2; // deriva lenta
-    const gx = Math.floor(wx / CELL), gy = Math.floor(wy / CELL);
+  // Puntos de Voronoi precalculados por fotograma (una capa = un array de puntos por celda)
+  function layer(cell: number, speed: number, seed: number, t: number, drift: number) {
+    const gw = Math.ceil(W / cell) + 4, gh = Math.ceil(H / cell) + 6;
+    const pts = new Float32Array(gw * gh * 2);
+    const oy = Math.floor((t * drift) / cell);
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+      const cx = i - 2, cy = j - 2 - oy;
+      const h1 = hash(cx, cy, seed), h2 = hash(cx, cy, seed + 1), h3 = hash(cx, cy, seed + 2);
+      const k = (j * gw + i) * 2;
+      pts[k] = (cx + 0.5 + 0.34 * Math.sin(t * speed * (0.6 + h3 * 0.6) + h1 * 6.283)) * cell;
+      pts[k + 1] = (cy + 0.5 + 0.34 * Math.cos(t * speed * (0.6 + h1 * 0.6) + h2 * 6.283)) * cell + t * drift;
+    }
+    return { cell, gw, gh, pts, oy, t, drift };
+  }
+  type Layer = ReturnType<typeof layer>;
+  function edge(L: Layer, x: number, y: number) {
+    const gx = Math.floor(x / L.cell) + 2;
+    const gy = Math.floor((y - L.t * L.drift) / L.cell) + 2 + L.oy;
     let f1 = 1e9, f2 = 1e9;
-    for (let j = -1; j <= 1; j++) {
-      for (let i = -1; i <= 1; i++) {
-        const cx = gx + i, cy = gy + j;
-        const h1 = hash(cx, cy, 1), h2 = hash(cx, cy, 2), h3 = hash(cx, cy, 3);
-        const px = (cx + 0.5 + 0.32 * Math.sin(t * (0.4 + h3 * 0.4) + h1 * 6.283)) * CELL;
-        const py = (cy + 0.5 + 0.32 * Math.cos(t * (0.4 + h1 * 0.4) + h2 * 6.283)) * CELL;
-        const dx = wx - px, dy = wy - py;
-        const d = Math.sqrt(dx * dx + dy * dy);
+    for (let j = gy - 1; j <= gy + 1; j++) {
+      if (j < 0 || j >= L.gh) continue;
+      for (let i = gx - 1; i <= gx + 1; i++) {
+        if (i < 0 || i >= L.gw) continue;
+        const k = (j * L.gw + i) * 2;
+        const dx = x - L.pts[k], dy = y - L.pts[k + 1];
+        const d = dx * dx + dy * dy;
         if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
       }
     }
-    return f2 - f1;
+    return Math.sqrt(f2) - Math.sqrt(f1);
   }
 
   function water(t: number) {
+    const top = layer(34, 1, 11, t, 1.2);
+    const deep = layer(52, 0.5, 31, t, 0.5);
     const tick = Math.floor(t * 3);
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
-        const e = edge(x, y, t);
-        // grosor de espuma irregular, como en la referencia
-        const fw = 1.4 + noise(x * 0.09 + 40, y * 0.09 + t * 0.2) * 2.6;
-        let c = WATER;
-        if (e < fw) {
-          c = hash(x, y, tick) < 0.03 ? GLINT : FOAM_C;
-        } else if (e < fw + 1.8) {
-          c = hash(x, y, tick) < 0.28 ? FOAM_C : WATER;
-        } else {
-          // sombra bajo la espuma: solo en el lado de arriba de cada celda
-          const s = edge(x - 1, y - 3, t);
-          if (s < fw - 0.6) c = SHADE;
-          else if (s < fw + 0.8 && hash(x, y, tick + 7) < 0.4) c = SHADE;
+        const bz = bayer(x, y);
+        // profundidad: manchas lentas, con bordes tramados
+        const dn = noise(x * 0.018 + 3, y * 0.018 + t * 0.02) - 0.18 * (1 - y / H);
+        let idx = BASE;
+        if (dn < 0.42 + (bz - 0.5) * 0.06) idx = 3;
+        if (dn < 0.32 + (bz - 0.5) * 0.06) idx = 2;
+        if (dn < 0.22 + (bz - 0.5) * 0.06) idx = 1;
+
+        // cáusticas profundas: líneas tenues y lentas
+        const wx = x + (noise(x * 0.05, y * 0.05 + t * 0.2) - 0.5) * 8;
+        const wy = y + (noise(x * 0.05 + 17, y * 0.05 - t * 0.2) - 0.5) * 8;
+        if (edge(deep, wx, wy) < 1.1 && idx < 5) idx += 1;
+
+        // capa superior: red de espuma con grosor irregular y sombra
+        const e = edge(top, wx, wy);
+        const fw = 1.1 + noise(x * 0.07 + 40, y * 0.07 + t * 0.2) * 2.6;
+        if (e < fw - 1.1) idx = hash(x, y, tick) < 0.03 ? GLINT : FOAM;
+        else if (e < fw) idx = bz < 0.5 ? FOAM : 5; // borde suave tramado
+        else if (e < fw + 1.4) { if (hash(x, y, tick) < 0.18) idx = FOAM; }
+        else {
+          const s = edge(top, wx - 1, wy - 3);
+          if (s < fw - 0.6) idx -= 1;
+          else if (s < fw + 0.8 && bz < 0.45) idx -= 1;
         }
-        buf[y * W + x] = c;
+
+        // sombras de nubes que pasan, con borde tramado
+        if (idx < FOAM) {
+          const cl = noise(x * 0.012 - t * 0.12, y * 0.012 + t * 0.05);
+          if (cl > 0.68 + (bz - 0.5) * 0.08) idx -= 1;
+        }
+        if (idx < 0) idx = 0;
+        buf[y * W + x] = RAMP[idx];
       }
     }
   }
 
-  function rect(x: number, y: number, w: number, h: number, c: string) {
-    ctx.fillStyle = c;
-    ctx.fillRect(Math.round(x), Math.round(y), w, h);
+  // ── dibujo de elementos ──
+  const put = (x: number, y: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), 1, 1); };
+  const rect = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h);
+  };
+  const blit = (s: Sprite, x: number, y: number) => ctx.drawImage(s.c, Math.round(x), Math.round(y));
+
+  // anillo de espuma pixelado alrededor de algo que toca el agua
+  function ring(cx: number, cy: number, rx: number, ry: number, alpha: number) {
+    ctx.fillStyle = `rgba(212,249,255,${alpha})`;
+    const steps = Math.ceil((rx + ry) * 3);
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * 6.283;
+      if (hash(i, Math.round(rx), 5) < 0.25) continue; // anillo roto, más natural
+      ctx.fillRect(Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry), 1, 1);
+    }
+  }
+
+  function drawRocks(t: number) {
+    for (const r of rocks) {
+      const x = Math.round(W * r.fx), y = Math.round(H * r.fy);
+      const cx = x + r.s.w / 2, cy = y + r.s.h / 2 + 1;
+      const p = (t * 0.8) % 1;
+      ring(cx, cy, r.s.w / 2 + 2 + p * 4, r.s.h / 2 + 2 + p * 3, 0.8 * (1 - p));
+      ring(cx, cy, r.s.w / 2 + 1, r.s.h / 2 + 1, 0.9);
+      blit(shadow(r.s), x + 2, y + 2);
+      blit(r.s, x, y);
+    }
+  }
+
+  function drawFish(dt: number, t: number) {
+    for (const f of fish) {
+      f.a += Math.sin(t * 0.5 + f.turn * 1.7) * 0.6 * dt;
+      f.x += Math.cos(f.a) * f.v * dt;
+      f.y += Math.sin(f.a) * f.v * dt;
+      // se quedan en el agua abierta, lejos del muelle
+      if (f.x < 10 || f.x > W - 20) f.a = Math.PI - f.a;
+      if (f.y < 10 || f.y > H * 0.7) f.a = -f.a;
+      f.x = Math.max(10, Math.min(W - 20, f.x));
+      f.y = Math.max(10, Math.min(H * 0.7, f.y));
+      ctx.save();
+      ctx.translate(Math.round(f.x), Math.round(f.y));
+      // 8 direcciones, como en un juego antiguo
+      ctx.rotate(Math.round(f.a / (Math.PI / 4)) * (Math.PI / 4));
+      ctx.drawImage(fishShade.c, -5, -2);
+      ctx.restore();
+    }
   }
 
   function dock(t: number) {
-    const dw = 22, dx = Math.floor(W / 2 - dw / 2), top = H - 40;
-    // sombra del muelle en el agua
-    rect(dx + 2, top + 2, dw, 40, 'rgba(2,90,102,0.55)');
-    // postes
-    for (const px of [dx - 1, dx + dw - 2]) for (let py = top + 4; py < H; py += 12) rect(px, py, 3, 3, '#3b2414');
-    // tablones
-    for (let py = top; py < H; py += 3) {
-      rect(dx, py, dw, 2, py % 6 === 0 ? '#9c6b3f' : '#8a5c34');
-      rect(dx, py + 2, dw, 1, '#5e3b1f');
+    const dw = 34, dh = 62;
+    const dx = Math.floor(W / 2 - dw / 2), top = H - dh;
+    // sombra del muelle sobre el agua
+    rect(dx + 3, top + 3, dw, dh, 'rgba(3,70,84,0.5)');
+    // postes con ondas
+    const posts: [number, number][] = [];
+    for (let py = top + 2; py < H + 6; py += 16) posts.push([dx - 2, py], [dx + dw - 2, py]);
+    for (const [px, py] of posts) {
+      const p = (t * 0.9 + py * 0.05) % 1;
+      ring(px + 2, py + 2, 3 + p * 3, 2 + p * 2, 0.7 * (1 - p));
+      rect(px, py, 4, 4, '#3a2416');
+      rect(px + 1, py, 2, 1, '#6b4429');
     }
-    // pescador (visto desde arriba)
-    const fx = Math.floor(W / 2) - 3, fy = top + 6;
-    rect(fx, fy, 6, 6, '#2d3e66'); // cuerpo
-    rect(fx + 1, fy - 3, 4, 4, '#e7b48a'); // cabeza
-    rect(fx + 1, fy - 3, 4, 2, '#3a2a1e'); // pelo
-    // caña
-    const tipX = fx + 3 + 10, tipY = fy - 16;
-    ctx.strokeStyle = '#d9c39a';
-    line(fx + 4, fy + 1, tipX, tipY);
-    // sedal y flotador
-    const bx = tipX + 14 + Math.sin(t * 0.7) * 1.5;
-    const by = tipY - 30 + Math.sin(t * 1.6) * 1.2;
-    ctx.strokeStyle = '#03606d';
-    line(tipX, tipY, bx, by);
-    rect(bx - 1, by - 1, 3, 3, '#f5f1e8');
-    rect(bx - 1, by - 1, 3, 1, '#e5484d');
-    // onda alrededor del flotador
-    const r = 3 + ((t * 2) % 4);
-    ctx.strokeStyle = `rgba(3,96,109,${0.6 - ((t * 2) % 4) / 7})`;
-    ctx.strokeRect(Math.round(bx - r), Math.round(by - r * 0.6), Math.round(r * 2 + 1), Math.round(r * 1.2 + 1));
+    // tablones: cada uno con su tono, veta, borde iluminado y clavos
+    const tones = [['#a87545', '#8e5f36', '#6a4426'], ['#9c6b3f', '#845731', '#633f22'], ['#b07d4c', '#93633a', '#6e4829']];
+    let i = 0;
+    for (let py = top; py < H; py += 5, i++) {
+      const [hi, mid, lo] = tones[Math.floor(hash(i, 3, 9) * 3)];
+      rect(dx, py, dw, 4, mid);
+      rect(dx, py, dw, 1, hi);
+      rect(dx, py + 3, dw, 1, lo);
+      rect(dx, py + 4, dw, 1, '#2e1c10');
+      // veta
+      const vx = dx + 3 + Math.floor(hash(i, 7, 9) * (dw - 12));
+      rect(vx, py + 2, 5 + Math.floor(hash(i, 8, 9) * 5), 1, lo);
+      // clavos
+      put(dx + 2, py + 2, '#d8c9a8');
+      put(dx + dw - 3, py + 2, '#d8c9a8');
+    }
+    // vigas laterales
+    rect(dx - 1, top, 1, dh, '#2e1c10');
+    rect(dx + dw, top, 1, dh, '#2e1c10');
+
+    // pescador al final del muelle
+    const fx = Math.floor(W / 2 - FISHER.w / 2), fy = top - 6;
+    blit(shadow(FISHER), fx + 2, fy + 2);
+    blit(FISHER, fx, fy);
+
+    // caña: mango oscuro, carrete y vara clara
+    const hx = fx + FISHER.w - 1, hy = fy + 6;
+    const tipX = hx + 16, tipY = hy - 26;
+    line(hx, hy, hx + 3, hy - 5, '#5a3a22');
+    put(hx + 1, hy - 2, '#c0c6cc');
+    put(hx + 2, hy - 2, '#8a9096');
+    line(hx + 3, hy - 5, tipX, tipY, '#d9c39a');
+    put(tipX, tipY, '#e5484d');
+
+    // sedal y flotador meciéndose
+    const bx = tipX + 22 + Math.sin(t * 0.7) * 1.5;
+    const by = tipY - 44 + Math.sin(t * 1.6) * 1.2;
+    line(tipX, tipY, bx + 1, by + 2, 'rgba(3,70,84,0.9)');
+    for (let k = 0; k < 2; k++) {
+      const p = (t * 0.6 + k * 0.5) % 1;
+      ring(bx + 2, by + 3, 3 + p * 7, 2 + p * 4, 0.85 * (1 - p));
+    }
+    blit(shadow(BOBBER), bx + 1, by + 1);
+    blit(BOBBER, bx, by);
   }
 
   // línea pixelada (Bresenham)
-  function line(x0: number, y0: number, x1: number, y1: number) {
+  function line(x0: number, y0: number, x1: number, y1: number, c: string) {
     x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
     const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
     const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     let err = dx + dy;
-    ctx.fillStyle = ctx.strokeStyle as string;
+    ctx.fillStyle = c;
     for (;;) {
       ctx.fillRect(x0, y0, 1, 1);
       if (x0 === x1 && y0 === y1) break;
@@ -147,10 +363,13 @@ export function startSea(canvas: HTMLCanvasElement) {
   let last = 0;
   function frame(ms: number) {
     const t = reduced ? 0 : ms / 1000;
-    if (ms - last > 1000 / 24) { // 24 fps: estética de juego antiguo y poco consumo
+    if (reduced || ms - last > 1000 / 24) { // 24 fps: estética de juego antiguo y poco consumo
+      const dt = Math.min(0.1, (ms - last) / 1000);
       last = ms;
       water(t);
       ctx.putImageData(img, 0, 0);
+      drawFish(reduced ? 0 : dt, t);
+      drawRocks(t);
       dock(t);
     }
     if (!reduced) requestAnimationFrame(frame);
