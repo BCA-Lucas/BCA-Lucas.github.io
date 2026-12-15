@@ -67,7 +67,7 @@ import Stack from './Stack.astro';
   import { paintLureHD } from '../scripts/pixel';
 
   const sea = startSea(document.getElementById('sea') as HTMLCanvasElement, {
-    onCatch: (lure, item) => window.dispatchEvent(new CustomEvent('lure:catch', { detail: { lure, item } })),
+    onCatch: (lure, item, at) => window.dispatchEvent(new CustomEvent('lure:catch', { detail: { lure, item, at } })),
   });
   document.querySelectorAll<HTMLCanvasElement>('canvas[data-lure]').forEach((c) => paintLureHD(c, c.dataset.lure!));
 

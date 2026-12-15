@@ -19,7 +19,14 @@ const { id, lure, eyebrow, title, closeLabel } = Astro.props;
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // clic en el fondo
     window.addEventListener('lure:catch', (e) => {
       const open = document.querySelector('dialog.catch-card[open]');
-      if ((e as CustomEvent).detail?.lure === dlg.dataset.lure && !open) dlg.showModal();
+      const d = (e as CustomEvent).detail;
+      if (d?.lure !== dlg.dataset.lure || open) return;
+      // la tarjeta sale volando desde donde se ha pescado
+      if (d.at) {
+        dlg.style.setProperty('--from-x', `${d.at.x - innerWidth / 2}px`);
+        dlg.style.setProperty('--from-y', `${d.at.y - innerHeight / 2}px`);
+      }
+      dlg.showModal();
     });
   });
 </script>
@@ -31,8 +38,13 @@ const { id, lure, eyebrow, title, closeLabel } = Astro.props;
     font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #1d1410;
   }
   dialog.catch-card::backdrop { background: rgba(2, 40, 50, 0.55); backdrop-filter: blur(2px); }
-  dialog.catch-card[open] { animation: card-pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
-  @keyframes card-pop { from { transform: translateY(12px) scale(0.96); opacity: 0; } }
+  dialog.catch-card[open] { animation: card-pop 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.15); }
+  dialog.catch-card[open]::backdrop { animation: backdrop-in 0.3s ease-out; }
+  @keyframes card-pop {
+    from { transform: translate(var(--from-x, 0), var(--from-y, 12px)) scale(0.12) rotate(-6deg); opacity: 0; }
+    35% { opacity: 1; }
+  }
+  @keyframes backdrop-in { from { opacity: 0; } }
 
   .catch-card .card {
     position: relative; background: #fffaf0; border-radius: 14px; padding: 28px 28px 22px;
@@ -69,5 +81,5 @@ const { id, lure, eyebrow, title, closeLabel } = Astro.props;
     .catch-card .card { padding: 24px 20px 18px; }
     .catch-card .row { grid-template-columns: 1fr; gap: 2px; }
   }
-  @media (prefers-reduced-motion: reduce) { dialog.catch-card[open] { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { dialog.catch-card[open], dialog.catch-card[open]::backdrop { animation: none; } }
 </style>

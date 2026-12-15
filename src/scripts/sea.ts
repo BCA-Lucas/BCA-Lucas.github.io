@@ -190,13 +190,19 @@ const PIKE = sprite([
   '..........xxxxx.........',
 ], { x: '#000' });
 
-const FISH = sprite([
-  '..xxxx....',
-  '.xxxxxxx.x',
-  'xxxxxxxxxx',
-  '.xxxxxxx.x',
-  '..xxxx....',
-], { x: '#000' });
+// Sombras de pez (miran a la derecha): tres posiciones de cola para nadar
+const FISH_FRAMES = [
+  ['.....xxxx...', 'x..xxxxxxxx.', 'xxxxxxxxxxxx', 'x..xxxxxxxx.', '.....xxxx...'],
+  ['.....xxxx...', '...xxxxxxxx.', '.xxxxxxxxxxx', 'xx.xxxxxxxx.', 'x....xxxx...'],
+  ['x....xxxx...', 'xx.xxxxxxxx.', '.xxxxxxxxxxx', '...xxxxxxxx.', '.....xxxx...'],
+].map((rows) => sprite(rows, { x: '#000' }));
+const FISH = FISH_FRAMES[0];
+
+// Sombra de gaviota (mira hacia arriba): alas arriba / abajo
+const GULL_FRAMES = [
+  ['x.........x', '.xx.....xx.', '...xx.xx...', '.....x.....', '.....x.....'],
+  ['...........', 'xxxx...xxxx', '....xxx....', '.....x.....', '.....x.....'],
+].map((rows) => sprite(rows, { x: '#000' }));
 
 // ── Objetos que saca la cucharilla (un proyecto cada uno) ────────────────
 export const ITEMS = {
@@ -296,7 +302,7 @@ export function paintSprite(target: HTMLCanvasElement, s: Sprite, box = 12) {
 }
 
 // ── Escena ────────────────────────────────────────────────────────────────
-export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: LureId, item?: ItemId) => void } = {}) {
+export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: LureId, item: ItemId | undefined, at: { x: number; y: number }) => void } = {}) {
   // baraja de proyectos: salen en orden aleatorio y no se repiten hasta haber salido todos
   let deck: ItemId[] = [];
   let item: ItemId | null = null;
@@ -351,7 +357,8 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     if (!shadowOf.has(s)) shadowOf.set(s, silhouette(s, 'rgba(3,70,84,0.55)'));
     return shadowOf.get(s)!;
   };
-  const fishShade = silhouette(FISH, 'rgba(3,60,76,0.55)');
+  const fishShades = FISH_FRAMES.map((f) => silhouette(f, 'rgba(3,60,76,0.55)'));
+  const gullShades = GULL_FRAMES.map((f) => silhouette(f, 'rgba(2,50,62,0.32)'));
   const pikeShade = silhouette(PIKE, 'rgba(2,40,52,0.8)');
 
   // Rocas procedurales: forma, tamaño y sitio cambian en cada visita
@@ -388,7 +395,10 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     }
   }
 
-  type Fish = { x: number; y: number; a: number; v: number; turn: number };
+  type Fish = { x: number; y: number; a: number; v: number; turn: number; mode: 'wander' | 'seek' | 'flee'; until: number; tail: number };
+  let gull: { x: number; y: number; a: number; flap: number } | null = null;
+  let nextGull = 6 + Math.random() * 8;
+  let lean = { x: 0, y: 0 };
   let fish: Fish[] = [];
 
   function resize() {
@@ -405,7 +415,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     buf = new Uint32Array(img.data.buffer);
     fish = Array.from({ length: 5 }, (_, i) => ({
       x: W * (0.15 + 0.7 * Math.random()), y: H * (0.1 + 0.55 * Math.random()),
-      a: Math.random() * 6.283, v: 3 + Math.random() * 3, turn: i,
+      a: Math.random() * 6.283, v: 3 + Math.random() * 3, turn: i, mode: 'wander' as const, until: 0, tail: Math.random() * 6,
     }));
   }
   resize();
@@ -514,23 +524,84 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     }
   }
 
+  const angTo = (from: number, to: number, k: number) => {
+    let d = to - from;
+    while (d > Math.PI) d -= 6.283;
+    while (d < -Math.PI) d += 6.283;
+    return from + d * k;
+  };
+
   function drawFish(dt: number, t: number) {
     for (const f of fish) {
-      f.a += Math.sin(t * 0.5 + f.turn * 1.7) * 0.6 * dt;
-      f.x += Math.cos(f.a) * f.v * dt;
-      f.y += Math.sin(f.a) * f.v * dt;
-      // se quedan en el agua abierta, lejos del muelle
-      if (f.x < 10 || f.x > W - 20) f.a = Math.PI - f.a;
-      if (f.y < 10 || f.y > H * 0.7) f.a = -f.a;
-      f.x = Math.max(10, Math.min(W - 20, f.x));
-      f.y = Math.max(10, Math.min(H * 0.7, f.y));
+      if (f.mode !== 'wander' && now > f.until && f.mode === 'flee') f.mode = 'wander';
+      let speed = f.v;
+      if (f.mode === 'seek' && spot && now > f.until) {
+        // acude al señuelo y da vueltas cerca
+        const d = Math.hypot(spot.x - f.x, spot.y - f.y);
+        const want = Math.atan2(spot.y - f.y, spot.x - f.x) + (d < 7 ? 1.4 : 0);
+        f.a = angTo(f.a, want, Math.min(1, dt * 4));
+        speed = d < 7 ? 2 : 9;
+      } else if (f.mode === 'flee') {
+        speed = 16;
+      } else if (f.mode === 'wander') {
+        f.a += Math.sin(t * 0.5 + f.turn * 1.7) * 0.6 * dt;
+      }
+      if (f.mode !== 'seek' || now > f.until) {
+        f.x += Math.cos(f.a) * speed * dt;
+        f.y += Math.sin(f.a) * speed * dt;
+      }
+      if (f.mode !== 'seek') {
+        // se quedan en el agua abierta, lejos del muelle
+        if (f.x < 10 || f.x > W - 20) f.a = Math.PI - f.a;
+        if (f.y < 10 || f.y > H * 0.7) f.a = -f.a;
+        f.x = Math.max(10, Math.min(W - 20, f.x));
+        f.y = Math.max(10, Math.min(H * 0.7, f.y));
+      }
+      f.tail += dt * (3 + speed * 0.8);
+      const frameI = [0, 1, 0, 2][Math.floor(f.tail) % 4];
       ctx.save();
       ctx.translate(Math.round(f.x), Math.round(f.y));
-      // 8 direcciones, como en un juego antiguo
-      ctx.rotate(Math.round(f.a / (Math.PI / 4)) * (Math.PI / 4));
-      ctx.drawImage(fishShade.c, -5, -2);
+      ctx.rotate(Math.round(f.a / (Math.PI / 8)) * (Math.PI / 8)); // 16 direcciones
+      ctx.drawImage(fishShades[frameI].c, -6, -2);
       ctx.restore();
     }
+  }
+
+  // al caer el señuelo: los cercanos huyen del chapoteo y el más cercano vuelve a picar
+  function scareAndAttract(x: number, y: number) {
+    let best: Fish | null = null, bd = 1e9;
+    for (const f of fish) {
+      const d = Math.hypot(f.x - x, f.y - y);
+      if (d < bd) { bd = d; best = f; }
+      if (d < 45) { f.mode = 'flee'; f.a = Math.atan2(f.y - y, f.x - x); f.until = now + 0.9; }
+    }
+    if (best && lure !== 'pez') { best.mode = 'seek'; best.until = now + 0.7; }
+  }
+  // el pez que picó ya no está: reaparece lejos
+  function releaseSeeker() {
+    for (const f of fish) if (f.mode === 'seek') {
+      f.mode = 'wander';
+      f.x = Math.random() < 0.5 ? 12 : W - 22;
+      f.y = 12 + Math.random() * H * 0.5;
+    }
+  }
+
+  function drawGull(dt: number) {
+    nextGull -= dt;
+    if (!gull && nextGull <= 0) {
+      const fromLeft = Math.random() < 0.5;
+      gull = { x: fromLeft ? -10 : W + 10, y: H * (0.1 + Math.random() * 0.6), a: (fromLeft ? 0 : Math.PI) + (Math.random() - 0.5) * 0.6, flap: 0 };
+    }
+    if (!gull) return;
+    gull.x += Math.cos(gull.a) * 38 * dt;
+    gull.y += Math.sin(gull.a) * 38 * dt;
+    gull.flap += dt * 4;
+    if (gull.x < -20 || gull.x > W + 20) { gull = null; nextGull = 10 + Math.random() * 14; return; }
+    ctx.save();
+    ctx.translate(Math.round(gull.x), Math.round(gull.y));
+    ctx.rotate(Math.round((gull.a + Math.PI / 2) / (Math.PI / 8)) * (Math.PI / 8));
+    ctx.drawImage(gullShades[Math.floor(gull.flap) % 2].c, -5, -2);
+    ctx.restore();
   }
 
   // ── Muelle: forma de T, se dibuja una vez y se guarda; solo se animan las ondas ──
@@ -619,7 +690,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     ctx.drawImage(D.c, D.x, D.y);
 
     // pescador al final del muelle
-    const fx = Math.floor(D.cx - FISHER.w / 2), fy = top + 4;
+    const fx = Math.floor(D.cx - FISHER.w / 2 + lean.x), fy = Math.floor(top + 4 + lean.y);
     blit(shadow(FISHER), fx + 2, fy + 2);
     blit(FISHER, fx, fy);
 
@@ -634,6 +705,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     else if (phase === 'flight' && el >= flightDur) {
       spot = { ...target };
       makeSplash(target.x, target.y);
+      scareAndAttract(target.x, target.y);
       go('land');
     } else if (phase === 'land' && el >= 0.5) {
       if (lure === 'cucharilla') item = draw();
@@ -643,9 +715,22 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     else if (phase === 'bite' && el >= BITE_LEN[lure]) {
       if (lure === 'pez') spot = { ...lastLure }; // el pez artificial se quedó más cerca del muelle
       go('idle');
-      opts.onCatch?.(lure, lure === 'cucharilla' ? item! : undefined);
+      releaseSeeker();
+      opts.onCatch?.(lure, lure === 'cucharilla' ? item! : undefined, { x: lastLure.x * PX, y: lastLure.y * PX });
     }
     const pe = now - phaseAt;
+
+    // tensión (0 = sedal flojo, 1 = el pez tira)
+    let tension = 0;
+    if (phase === 'reel') tension = 0.6;
+    else if (phase === 'bite') {
+      const q = pe - BITE_WAIT;
+      if (lure === 'boya' && q > 0) tension = Math.max(0, Math.sin((q / 0.9) * Math.PI * 2));
+      else if (lure === 'cucharilla' && q > 0) tension = q < 0.45 ? Math.max(0, Math.sin((q / 0.45) * Math.PI * 2)) : 1;
+      else if (lure === 'gusano' && pe > 1.6) tension = 1;
+      else if (lure === 'pez') tension = pe < 1.6 ? 0.5 : pe < 2.0 ? 1 : 0;
+    }
+    lean = { x: lean.x + ((tension > 0.5 ? 1 : 0) - lean.x) * 0.3, y: lean.y + ((tension > 0.5 ? -1 : 0) - lean.y) * 0.3 };
 
     // ángulo de la caña: 0 = tumbada hacia delante, π/2 = vertical, >π/2 = por detrás de la cabeza
     let theta = 0.6;
@@ -657,7 +742,8 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     const dl = Math.hypot(dx0, dy0) || 1;
     dx0 /= dl; dy0 /= dl;
     const reach = ROD * Math.cos(theta), lift = ROD * Math.sin(theta);
-    const tipX = hx + dx0 * reach, tipY = hy + dy0 * reach;
+    // con tensión la punta cede hacia el pez
+    const tipX = hx + dx0 * (reach + tension * 3), tipY = hy + dy0 * (reach + tension * 3) + tension * 1.5;
     lastTip = { x: tipX, y: tipY };
 
     // sombra de la caña: se separa cuanto más levantada está
@@ -667,7 +753,12 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     const hdx = dx0 * 4 * Math.cos(theta), hdy = dy0 * 4 * Math.cos(theta);
     line(hx, hy, hx + hdx, hy + hdy, '#5a3a22');
     put(hx + hdx * 0.5 - dy0, hy + hdy * 0.5 + dx0, '#c0c6cc');
-    line(hx + hdx, hy + hdy, tipX, tipY, '#d9c39a');
+    if (tension > 0.05) {
+      // caña doblada: dos tramos con el codo desplazado
+      const mxr = (hx + hdx + tipX) / 2 - dy0 * tension * 2, myr = (hy + hdy + tipY) / 2 + dx0 * tension * 2;
+      line(hx + hdx, hy + hdy, mxr, myr, '#d9c39a');
+      line(mxr, myr, tipX, tipY, '#d9c39a');
+    } else line(hx + hdx, hy + hdy, tipX, tipY, '#d9c39a');
     put(tipX, tipY, '#e5484d');
 
     // posición del señuelo según la fase
@@ -747,9 +838,9 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     const sx = lx + 2, sy = ly + 1 - lz * 0.6;
     if (phase === 'flight' || phase === 'windup') line(tipX, tipY, sx, sy, 'rgba(3,70,84,0.9)');
     else {
-      const mx = (tipX + sx) / 2 + 2, my = (tipY + sy) / 2 + 3;
-      line(tipX, tipY, mx, my, 'rgba(3,70,84,0.9)');
-      line(mx, my, sx, sy, 'rgba(3,70,84,0.9)');
+      const len = Math.hypot(sx - tipX, sy - tipY);
+      const sag = (1 - tension) * (3 + len * 0.09);
+      curve(tipX, tipY, (tipX + sx) / 2 + sag * 0.6, (tipY + sy) / 2 + sag, sx, sy, 'rgba(3,70,84,0.9)');
     }
 
     let eaten = false;
@@ -849,6 +940,19 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     } else blit(L, lx + 2 - ox, ly + 1 - oy - lz * 0.6);
   }
 
+  // curva cuadrática pixelada (para el sedal)
+  function curve(x0: number, y0: number, cx: number, cy: number, x1: number, y1: number, c: string) {
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.4) + 2;
+    ctx.fillStyle = c;
+    let px = NaN, py = NaN;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, u = 1 - t;
+      const x = Math.round(u * u * x0 + 2 * u * t * cx + t * t * x1), y = Math.round(u * u * y0 + 2 * u * t * cy + t * t * y1);
+      if (x !== px || y !== py) ctx.fillRect(x, y, 1, 1);
+      px = x; py = y;
+    }
+  }
+
   // línea pixelada (Bresenham)
   function line(x0: number, y0: number, x1: number, y1: number, c: string) {
     x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
@@ -877,6 +981,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       drawFish(reduced ? 0 : dt, t);
       drawRocks(t);
       dock(t);
+      if (!reduced) drawGull(dt);
     }
     if (!reduced) requestAnimationFrame(frame);
   }
