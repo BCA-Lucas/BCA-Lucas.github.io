@@ -1,20 +1,13 @@
 // Mar pixel art visto desde arriba: olas procedurales cuantizadas a una paleta corta.
 
-const PX = 4; // tamaño de cada "píxel" en pantalla
+const PX = 6; // tamaño de cada "píxel" en pantalla
 
-const PALETTE = [
-  [0x0b, 0x1e, 0x3f], // profundo
-  [0x10, 0x2c, 0x5a],
-  [0x16, 0x3d, 0x78],
-  [0x1f, 0x52, 0x94],
-  [0x2b, 0x6a, 0xad],
-  [0x4a, 0x8c, 0xc7], // cresta
-];
-const FOAM = [0xd8, 0xf0, 0xff];
-
-const pack = ([r, g, b]: number[]) => (255 << 24) | (b << 16) | (g << 8) | r;
-const COLORS = PALETTE.map(pack);
-const FOAM_C = pack(FOAM);
+// Paleta tomada de la referencia: agua turquesa, sombra y espuma
+const pack = (hex: number) => (255 << 24) | ((hex & 0xff) << 16) | (hex & 0xff00) | (hex >> 16);
+const WATER = pack(0x11aec1);
+const SHADE = pack(0x048d9f);
+const FOAM_C = pack(0xd4f9ff);
+const GLINT = pack(0xffffff);
 
 // Ruido de valor tileable
 const N = 64;
@@ -52,29 +45,47 @@ export function startSea(canvas: HTMLCanvasElement) {
   resize();
   addEventListener('resize', resize);
 
+  // Voronoi animado: devuelve F2 - F1 (distancia al borde entre celdas)
+  const CELL = 24;
+  function edge(x: number, y: number, t: number) {
+    // ondulación suave para que la red de espuma no sea rígida
+    const wx = x + (noise(x * 0.06, y * 0.06 + t * 0.25) - 0.5) * 9;
+    const wy = y + (noise(x * 0.06 + 17, y * 0.06 - t * 0.25) - 0.5) * 9 - t * 1.2; // deriva lenta
+    const gx = Math.floor(wx / CELL), gy = Math.floor(wy / CELL);
+    let f1 = 1e9, f2 = 1e9;
+    for (let j = -1; j <= 1; j++) {
+      for (let i = -1; i <= 1; i++) {
+        const cx = gx + i, cy = gy + j;
+        const h1 = hash(cx, cy, 1), h2 = hash(cx, cy, 2), h3 = hash(cx, cy, 3);
+        const px = (cx + 0.5 + 0.32 * Math.sin(t * (0.4 + h3 * 0.4) + h1 * 6.283)) * CELL;
+        const py = (cy + 0.5 + 0.32 * Math.cos(t * (0.4 + h1 * 0.4) + h2 * 6.283)) * CELL;
+        const dx = wx - px, dy = wy - py;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
+      }
+    }
+    return f2 - f1;
+  }
+
   function water(t: number) {
+    const tick = Math.floor(t * 3);
     for (let y = 0; y < H; y++) {
-      const depth = y / H; // más claro hacia la orilla (abajo)
       for (let x = 0; x < W; x++) {
-        // fondo: manchas lentas de profundidad
-        const n = noise(x * 0.035 + t * 0.05, y * 0.035 - t * 0.03);
-        let i = Math.floor(n * 2.2 + depth * 1.6);
-        // olas: crestas que avanzan hacia la orilla, deformadas por el ruido
-        const warp = noise(x * 0.05 - t * 0.1, y * 0.05) * 4;
-        const w = Math.sin(y * 0.32 + x * 0.06 + warp - t * 1.8);
-        if (w > 0.82) i += 1;
-        if (w > 0.975 && noise(x * 0.12, y * 0.12 + t * 0.4) > 0.6) {
-          buf[y * W + x] = FOAM_C;
-          continue;
+        const e = edge(x, y, t);
+        // grosor de espuma irregular, como en la referencia
+        const fw = 1.4 + noise(x * 0.09 + 40, y * 0.09 + t * 0.2) * 2.6;
+        let c = WATER;
+        if (e < fw) {
+          c = hash(x, y, tick) < 0.03 ? GLINT : FOAM_C;
+        } else if (e < fw + 1.8) {
+          c = hash(x, y, tick) < 0.28 ? FOAM_C : WATER;
+        } else {
+          // sombra bajo la espuma: solo en el lado de arriba de cada celda
+          const s = edge(x - 1, y - 3, t);
+          if (s < fw - 0.6) c = SHADE;
+          else if (s < fw + 0.8 && hash(x, y, tick + 7) < 0.4) c = SHADE;
         }
-        if (w < -0.6) i -= 1; // valle de la ola, algo más oscuro
-        if (i >= 3 && hash(x, y, Math.floor(t * 2)) < 0.002) {
-          buf[y * W + x] = FOAM_C;
-          continue;
-        }
-        if (i < 0) i = 0;
-        if (i >= COLORS.length) i = COLORS.length - 1;
-        buf[y * W + x] = COLORS[i];
+        buf[y * W + x] = c;
       }
     }
   }
@@ -87,7 +98,7 @@ export function startSea(canvas: HTMLCanvasElement) {
   function dock(t: number) {
     const dw = 22, dx = Math.floor(W / 2 - dw / 2), top = H - 40;
     // sombra del muelle en el agua
-    rect(dx + 2, top + 2, dw, 40, 'rgba(5,15,35,0.45)');
+    rect(dx + 2, top + 2, dw, 40, 'rgba(2,90,102,0.55)');
     // postes
     for (const px of [dx - 1, dx + dw - 2]) for (let py = top + 4; py < H; py += 12) rect(px, py, 3, 3, '#3b2414');
     // tablones
@@ -107,13 +118,13 @@ export function startSea(canvas: HTMLCanvasElement) {
     // sedal y flotador
     const bx = tipX + 14 + Math.sin(t * 0.7) * 1.5;
     const by = tipY - 30 + Math.sin(t * 1.6) * 1.2;
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.strokeStyle = '#03606d';
     line(tipX, tipY, bx, by);
     rect(bx - 1, by - 1, 3, 3, '#f5f1e8');
     rect(bx - 1, by - 1, 3, 1, '#e5484d');
     // onda alrededor del flotador
     const r = 3 + ((t * 2) % 4);
-    ctx.strokeStyle = `rgba(216,240,255,${0.5 - ((t * 2) % 4) / 8})`;
+    ctx.strokeStyle = `rgba(3,96,109,${0.6 - ((t * 2) % 4) / 7})`;
     ctx.strokeRect(Math.round(bx - r), Math.round(by - r * 0.6), Math.round(r * 2 + 1), Math.round(r * 1.2 + 1));
   }
 
