@@ -174,6 +174,17 @@ export function paintLure(target: HTMLCanvasElement, id: LureId) {
   g.drawImage(s.c, Math.floor((11 - s.w) / 2), Math.floor((11 - s.h) / 2));
 }
 
+// Trucha que salta a por la mosca (mirando a la derecha)
+const TROUT = sprite([
+  '....oooooo.....',
+  '..ooGgGgggoo..o',
+  '.oGgdgggdggGooo',
+  'okwrrrrrrrrrrGo',
+  'oyyyyyyyyyyyyoo',
+  '.oyyyyyyyyyyo.o',
+  '..oooooooooo...',
+], { o: '#1f2a1c', G: '#4f6b3a', g: '#6f8f4c', d: '#2f3f24', r: '#e0707a', y: '#eef0dc', w: '#ffffff', k: '#111111' });
+
 const FISH = sprite([
   '..xxxx....',
   '.xxxxxxx.x',
@@ -422,7 +433,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
         }),
       };
       go('land');
-    } else if (phase === 'land' && el >= 0.5) go(lure === 'boya' ? 'bite' : 'idle');
+    } else if (phase === 'land' && el >= 0.5) go(lure === 'boya' || lure === 'mosca' ? 'bite' : 'idle');
     else if (phase === 'bite' && el >= BITE_WAIT + 0.9) { go('idle'); opts.onCatch?.(lure); }
     const pe = now - phaseAt;
 
@@ -456,7 +467,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     if (phase === 'idle' || phase === 'land' || phase === 'bite') {
       lx += Math.sin(now * 0.7) * 1.2;
       ly += Math.sin(now * 1.6) * 1;
-      if (phase === 'bite' && pe > BITE_WAIT) {
+      if (phase === 'bite' && pe > BITE_WAIT && lure === 'boya') {
         const q = (pe - BITE_WAIT) / 0.9; // dos tirones
         dip = Math.max(0, Math.sin(q * Math.PI * 2)) * 3;
         lx += Math.sin(q * 40) * 0.8;
@@ -518,8 +529,38 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       line(mx, my, sx, sy, 'rgba(3,70,84,0.9)');
     }
 
+    // la trucha salta a por la mosca
+    let eaten = false;
+    if (phase === 'bite' && lure === 'mosca' && pe > BITE_WAIT) {
+      const q = Math.min(1, (pe - BITE_WAIT) / 0.9);
+      const sx0 = spot.x - 16, sy0 = spot.y + 6, sx1 = spot.x + 18, sy1 = spot.y - 2;
+      const fx2 = sx0 + (sx1 - sx0) * q, fy2 = sy0 + (sy1 - sy0) * q;
+      const fz = Math.sin(Math.PI * q) * 16;
+      eaten = q > 0.5;
+      if (q < 0.12) ring(sx0 + 2, sy0 + 2, 2 + q * 40, 1 + q * 24, 1); // sale del agua
+      if (q > 0.88) {
+        const r = (q - 0.88) / 0.12;
+        ring(sx1 + 2, sy1 + 2, 2 + r * 8, 1 + r * 5, 1); // vuelve a entrar
+        ring(sx1 + 2, sy1 + 2, 4 + r * 12, 2 + r * 7, 0.6);
+      }
+      if (q > 0.05 && q < 0.95) {
+        // sombra en el agua y pez en el aire, inclinado según la trayectoria (pasos de 45°)
+        ctx.fillStyle = 'rgba(3,70,84,0.45)';
+        ctx.fillRect(Math.round(fx2 - 6), Math.round(fy2), 13, 3);
+        const ang = Math.atan2((sy1 - sy0) - Math.cos(Math.PI * q) * 16 * Math.PI * 0.6, sx1 - sx0);
+        ctx.save();
+        ctx.translate(Math.round(fx2), Math.round(fy2 - fz * 0.6));
+        ctx.rotate(Math.round(ang / (Math.PI / 4)) * (Math.PI / 4));
+        ctx.drawImage(TROUT.c, -7, -3);
+        ctx.restore();
+        // gotas que suelta en el aire
+        if (hash(Math.floor(q * 20), 1, 4) < 0.6) put(fx2 - 8, fy2 - fz * 0.6 + 2, '#ffffff');
+      }
+    }
+
     // señuelo y su sombra (la sombra se queda en el agua, el señuelo sube)
     const ox = Math.floor(L.w / 2), oy = Math.floor(L.h / 3);
+    if (eaten) return;
     blit(shadow(L), lx + 2 - ox + 1 + lz * 0.15, ly + 1 - oy + 1 + lz * 0.15);
     if (dip > 0) {
       // solo se ve la parte de arriba: el resto está bajo el agua

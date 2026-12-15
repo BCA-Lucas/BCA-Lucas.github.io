@@ -1,0 +1,72 @@
+---
+import Card from './Card.astro';
+interface Props { lang: 'es' | 'en' }
+const { lang } = Astro.props;
+
+const t = {
+  es: {
+    caught: 'Has pescado la mosca',
+    title: 'Sobre mí',
+    alt: 'Foto de Lucas Berrio',
+    role: '4.º de Ingeniería Informática · Universidad de Alcalá',
+    body: [
+      'Me interesa entender cómo funcionan las cosas y, sobre todo, cómo dejan de funcionar.',
+      'Paso el tiempo entre dos mundos que se llevan mejor de lo que parece. Por un lado, la <strong>seguridad ofensiva</strong>: bug bounty en HackerOne y un orquestador propio que automatiza el reconocimiento con LLMs. Por otro, la <strong>IA aplicada</strong>: en mi TFG clasifico la imaginación motora a partir de señales EEG para una interfaz cerebro-computador.',
+      'Fuera de la pantalla hago mucho deporte y me escapo a la montaña siempre que puedo.',
+      'Y me gusta que el diseño importe; de ahí que esta web sea un mar en el que hay que pescar.',
+    ],
+    facts: [
+      ['Idiomas', 'Español (nativo) · Inglés C2 — <a href="https://www.efset.org/" target="_blank" rel="noopener noreferrer">EF SET</a> 73/100 · Francés (básico)'],
+      ['Busco', 'Prácticas o primer empleo donde crecer, preferiblemente en remoto'],
+      ['Base', 'España'],
+    ],
+    close: 'Cerrar',
+  },
+  en: {
+    caught: 'You caught the fly',
+    title: 'About me',
+    alt: 'Photo of Lucas Berrio',
+    role: '4th-year Computer Engineering student · University of Alcalá',
+    body: [
+      'I like understanding how things work and, above all, how they stop working.',
+      'I spend my time between two worlds that get along better than you would think. On one side, <strong>offensive security</strong>: bug bounty on HackerOne and my own orchestrator that automates recon with LLMs. On the other, <strong>applied AI</strong>: my thesis classifies motor imagery from EEG signals for a brain-computer interface.',
+      'Away from the screen I do a lot of sport and head to the mountains whenever I can.',
+      'And I like design to matter, which is why this website is a sea you have to fish in.',
+    ],
+    facts: [
+      ['Languages', 'Spanish (native) · English C2 — <a href="https://www.efset.org/" target="_blank" rel="noopener noreferrer">EF SET</a> 73/100 · French (basic)'],
+      ['Looking for', 'An internship or first job where I can grow, preferably remote'],
+      ['Based in', 'Spain'],
+    ],
+    close: 'Close',
+  },
+}[lang];
+---
+<Card id="about" lure="mosca" eyebrow={t.caught} title={t.title} closeLabel={t.close}>
+  <div class="who">
+    <img src="/lucas.jpg" alt={t.alt} width="88" height="88" loading="lazy" decoding="async" />
+    <div>
+      <p class="name">Lucas Berrio Cárdenas</p>
+      <p class="role">{t.role}</p>
+    </div>
+  </div>
+  {t.body.map((p) => <p set:html={p} />)}
+  <dl>
+    {t.facts.map(([k, v]) => (
+      <div class="row"><dt>{k}</dt><dd set:html={v} /></div>
+    ))}
+  </dl>
+</Card>
+
+<style>
+  .who { display: flex; align-items: center; gap: 16px; margin: 14px 0 18px; }
+  .who img { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; flex: none; box-shadow: 0 0 0 3px #fffaf0, 0 0 0 5px #11aec1; }
+  .who p { margin: 0; }
+  .name { font-size: 17px; font-weight: 600; color: #1d1410 !important; }
+  .role { font-size: 14px !important; color: #6b5a4c !important; margin-top: 2px !important; }
+  dl { margin-top: 16px; }
+</style>
+
+<style is:global>
+  dialog#about { max-width: min(640px, calc(100vw - 32px)); }
+</style>

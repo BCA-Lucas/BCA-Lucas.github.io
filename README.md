@@ -9,6 +9,7 @@ Mi web personal: un mar en pixel art visto desde arriba en el que se pescan mis 
 - Caja de señuelos (boya, mosca, cucharilla, gusano, pez artificial): cada uno atrae un tipo de pez/sección; accesible con teclado (flechas, Inicio/Fin, Esc).
 - Lanzamiento animado: recoger, caña atrás, latigazo, vuelo en arco con sombra y chapoteo con gotas. Clic en el agua para lanzar a ese punto.
 - La boya trae el contacto: tras caer, pica (se hunde a tirones) y abre un `<dialog>` accesible con email (ofuscado en el HTML, botón de copiar), LinkedIn, GitHub y HackerOne.
+- La mosca trae "Sobre mí": una trucha salta fuera del agua, se come la mosca y abre la ficha con foto, idiomas y qué busco.
 - [Astro](https://astro.build), bilingüe (ES/EN) con rutas `/` y `/en/`.
 - Respeta `prefers-reduced-motion`.
 - Despliegue automático a GitHub Pages con GitHub Actions.
