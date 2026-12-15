@@ -1,5 +1,6 @@
 import { makeRock } from './pixel';
 import { createWater } from './water';
+import { hourOf, lightAt, pickWeather, cloudTexture, type TimeMode, type Weather, type WeatherMode } from './sky';
 
 // Mar pixel art visto desde arriba.
 // Agua: dos capas de cáusticas Voronoi + zonas profundas con dithering Bayer + sombras de nubes.
@@ -362,6 +363,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   let struck = false;
   function makeSplash(x: number, y: number, n = 12, power = 1) {
     sfx('splash', power);
+    if (nightCur > 0.5) for (let k = 0; k < 10; k++) sparks.push({ x: x + (Math.random() - 0.5) * 12, y: y + (Math.random() - 0.5) * 8, at: now + Math.random() * 0.3 });
     splash = {
       x, y, at: now,
       drops: Array.from({ length: n }, (_, k) => {
@@ -417,7 +419,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     }
   }
 
-  type Fish = { x: number; y: number; a: number; v: number; turn: number; mode: 'wander' | 'seek' | 'flee'; until: number; tail: number };
+  type Fish = { x: number; y: number; a: number; v: number; turn: number; mode: 'wander' | 'seek' | 'flee'; until: number; tail: number; guest?: boolean; leaving?: boolean };
   let gull: { x: number; y: number; a: number; flap: number } | null = null;
   let nextGull = 6 + Math.random() * 8;
   let lean = { x: 0, y: 0 };
@@ -529,19 +531,28 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       } else if (f.mode === 'flee') {
         speed = 16;
       } else if (f.mode === 'wander') {
-        f.a += Math.sin(t * 0.5 + f.turn * 1.7) * 0.6 * dt;
+        const food = nearestCrumb(f.x, f.y);
+        if (food) {
+          const d = Math.hypot(food.x - f.x, food.y - f.y);
+          f.a = angTo(f.a, Math.atan2(food.y - f.y, food.x - f.x), Math.min(1, dt * 5));
+          speed = d < 6 ? 4 : 12;
+          if (d < 2.5) eat(food);
+        } else if (f.leaving) speed = 14;
+        else f.a += Math.sin(t * 0.5 + f.turn * 1.7) * 0.6 * dt;
       }
       if (f.mode !== 'seek' || now > f.until) {
         f.x += Math.cos(f.a) * speed * dt;
         f.y += Math.sin(f.a) * speed * dt;
       }
-      if (f.mode !== 'seek') {
-        // se quedan en el agua abierta, lejos del muelle
-        if (f.x < 10 || f.x > W - 20) f.a = Math.PI - f.a;
-        if (f.y < 10 || f.y > H * 0.7) f.a = -f.a;
-        f.x = Math.max(10, Math.min(W - 20, f.x));
-        f.y = Math.max(10, Math.min(H * 0.7, f.y));
+      if (f.mode !== 'seek' && !f.leaving) {
+        // se quedan en el agua abierta, lejos del muelle (salvo para ir a por cebo)
+        const maxY = crumbs.length ? dockTop - 8 : H * 0.7;
+        if ((f.x < 10 && Math.cos(f.a) < 0) || (f.x > W - 20 && Math.cos(f.a) > 0)) f.a = Math.PI - f.a;
+        if ((f.y < 10 && Math.sin(f.a) < 0) || (f.y > maxY && Math.sin(f.a) > 0)) f.a = -f.a;
+        f.x = Math.max(4, Math.min(W - 8, f.x));
+        f.y = Math.max(4, Math.min(dockTop - 4, f.y));
       }
+      if (nightCur > 0.5 && Math.random() < dt * 4) sparks.push({ x: f.x - Math.cos(f.a) * 5, y: f.y - Math.sin(f.a) * 5, at: now });
       f.tail += dt * (3 + speed * 0.8);
       const frameI = [0, 1, 0, 2][Math.floor(f.tail) % 4];
       ctx.save();
@@ -550,6 +561,14 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       ctx.drawImage(fishShades[frameI].c, -6, -2);
       ctx.restore();
     }
+    // con cebo en el agua acuden más peces; cuando se acaba, se van
+    const guests = fish.filter((f) => f.guest).length;
+    if (crumbs.some((c) => c.landed) && guests < 4 && Math.random() < dt * 0.9) {
+      const left = Math.random() < 0.5;
+      fish.push({ x: left ? -8 : W + 8, y: 14 + Math.random() * H * 0.55, a: left ? 0 : Math.PI, v: 7 + Math.random() * 3, turn: Math.random() * 9, mode: 'wander', until: 0, tail: 0, guest: true });
+    }
+    if (!crumbs.length && now - lastCrumbAt > 18) for (const f of fish) if (f.guest && !f.leaving) { f.leaving = true; f.a = f.x < W / 2 ? Math.PI : 0; }
+    fish = fish.filter((f) => !(f.leaving && (f.x < -16 || f.x > W + 16)));
   }
 
   // al caer el señuelo: los cercanos huyen del chapoteo y el más cercano vuelve a picar
@@ -573,7 +592,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
 
   function drawGull(dt: number) {
     nextGull -= dt;
-    if (!gull && nextGull <= 0) {
+    if (!gull && nextGull <= 0 && (wx === 'clear' || wx === 'fog' || wI < 0.3) && nightCur < 0.6) {
       if (Math.random() < 0.6) sfx('gull');
       const fromLeft = Math.random() < 0.5;
       gull = { x: fromLeft ? -10 : W + 10, y: H * (0.1 + Math.random() * 0.6), a: (fromLeft ? 0 : Math.PI) + (Math.random() - 0.5) * 0.6, flap: 0 };
@@ -588,6 +607,178 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     ctx.rotate(Math.round((gull.a + Math.PI / 2) / (Math.PI / 8)) * (Math.PI / 8));
     ctx.drawImage(gullShades[Math.floor(gull.flap) % 2].c, -5, -2);
     ctx.restore();
+  }
+
+  // ── Cielo: hora real (o fijada) y tiempo ──
+  let timeMode: TimeMode = 'auto', weatherMode: WeatherMode = 'auto';
+  let wx: Weather = reduced ? 'clear' : pickWeather(), wxWant: Weather = wx, wI = wx === 'clear' ? 0 : 1, nextWx = 240 + Math.random() * 180;
+  let nightCur = -1, warmCur = 0; // -1: primer fotograma, sin transición
+  let flashAt = -9, nextBolt = 6, lastRain = -1;
+  let ripples: { x: number; y: number; at: number }[] = [];
+  let sparks: { x: number; y: number; at: number }[] = [];
+  let shadeTex: HTMLCanvasElement | null = null, fogTex: HTMLCanvasElement | null = null;
+  const LANTERN = { x: 50, y: 3 }; // en el muelle, esquina delantera derecha
+  const inDock = (x: number, y: number) => !!dockCache && x > dockCache.x - 2 && x < dockCache.x + dockCache.c.width + 2 && y > dockCache.y - 2;
+
+  function updateSky(dt: number) {
+    const L = lightAt(hourOf(timeMode));
+    if (nightCur < 0 || reduced) { nightCur = L.night; warmCur = L.warm; }
+    const k = Math.min(1, dt * 1.2);
+    nightCur += (L.night - nightCur) * k; warmCur += (L.warm - warmCur) * k;
+    if (weatherMode === 'auto' && now > nextWx) { wxWant = pickWeather(); nextWx = now + 240 + Math.random() * 180; }
+    if (reduced) { wx = wxWant; wI = wx === 'clear' ? 0 : 1; }
+    else if (wxWant !== wx) { wI -= dt * 0.35; if (wI <= 0) { wI = 0; wx = wxWant; } }
+    else wI = wx === 'clear' ? 0 : Math.min(1, wI + dt * 0.35);
+    const rain = reduced ? 0 : wx === 'rain' ? wI * 0.6 : wx === 'storm' ? wI : 0;
+    if (Math.abs(rain - lastRain) > 0.04 || (rain === 0 && lastRain !== 0)) { lastRain = rain; dispatchEvent(new CustomEvent('sea:rain', { detail: { level: rain } })); }
+  }
+  // gotas que caen en el agua: un punto y una onda que se abre
+  function drawRainWater(dt: number) {
+    const rate = wx === 'rain' ? 22 * wI : wx === 'storm' ? 55 * wI : 0;
+    for (let n = rate * dt + Math.random(); rate > 0 && n >= 1; n--) {
+      const x = Math.random() * W, y = Math.random() * H;
+      if (!inDock(x, y)) ripples.push({ x, y, at: now });
+    }
+    ripples = ripples.filter((r) => now - r.at < 0.5);
+    for (const r of ripples) {
+      const q = (now - r.at) / 0.5;
+      if (q < 0.25) put(r.x, r.y, `rgba(240,252,255,${0.95 - q})`);
+      else ring(r.x, r.y, 1 + q * 3, 0.7 + q * 2, 0.9 * (1 - q));
+      if (nightCur > 0.5 && q < 0.05 && Math.random() < 0.25) sparks.push({ x: r.x, y: r.y, at: now });
+    }
+  }
+  // sombras de nubes, tinte de la hora y niebla
+  function drawSkyOver() {
+    if (!shadeTex) { shadeTex = cloudTexture(128, 32, '#0c2f40', 0.5, 3); fogTex = cloudTexture(128, 24, '#e6eef0', 0.62, 7, 10); }
+    const tile = (tex: HTMLCanvasElement, ox: number, oy: number, alpha: number, sc: number) => {
+      const tw = tex.width * sc;
+      ctx.globalAlpha = alpha;
+      const x0 = -(((ox % tw) + tw) % tw), y0 = -(((oy % tw) + tw) % tw);
+      for (let y = y0; y < H; y += tw) for (let x = x0; x < W; x += tw) ctx.drawImage(tex, x, y, tw, tw);
+      ctx.globalAlpha = 1;
+    };
+    const cloudy = wx === 'rain' || wx === 'storm' ? wI : 0;
+    if (cloudy > 0) tile(shadeTex, now * 4, now * 1.5, cloudy * (wx === 'storm' ? 0.35 : 0.25), 2);
+    const n = nightCur * 0.72, st = wx === 'storm' ? wI * 0.4 : wx === 'rain' ? wI * 0.22 : wx === 'fog' ? wI * 0.08 : 0, wm = warmCur * 0.5;
+    if (n > 0.01 || st > 0.01 || wm > 0.01) {
+      const ch = (night: number, storm: number, warm: number) => Math.round(255 * (1 - n * (1 - night / 255)) * (1 - st * (1 - storm / 255)) * (1 - wm * (1 - warm / 255)));
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = `rgb(${ch(38, 150, 255)},${ch(58, 160, 170)},${ch(118, 175, 120)})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (warmCur > 0.02) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255,105,45,${warmCur * 0.13})`; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (wx === 'fog' && wI > 0) {
+      ctx.fillStyle = `rgba(${nightCur > 0.5 ? '90,105,125' : '205,220,226'},${0.25 * wI})`; ctx.fillRect(0, 0, W, H);
+      tile(fogTex!, now * 2.5, -now * 0.8, wI * (0.6 - nightCur * 0.3), 3);
+    }
+  }
+  // de noche: reflejo de la luna, el farol del muelle, plancton que brilla y polillas
+  function drawNight() {
+    if (nightCur < 0.05 || !dockCache) return;
+    const a = nightCur, D = dockCache;
+    ctx.globalCompositeOperation = 'lighter';
+    const mx = W * 0.74;
+    for (let k = 0; k < 46; k++) {
+      const y = hash(k, 3, 11) * H * 0.8, spread = 4 + y * 0.09;
+      const x = mx + (hash(k, 5, 13) - 0.5) * 2 * spread;
+      if (inDock(x, y) || Math.sin(now * 2.2 + k * 1.7) < 0.35) continue;
+      ctx.fillStyle = `rgba(200,220,255,${0.5 * a})`;
+      ctx.fillRect(Math.round(x), Math.round(y), 2 + (k % 3), 1);
+    }
+    const lx = D.x + LANTERN.x + 1, ly = D.y + LANTERN.y + 2, fl = 1 + Math.sin(now * 9) * 0.04 + Math.sin(now * 23) * 0.03;
+    for (const [r, al] of [[30, 0.05], [20, 0.07], [12, 0.1], [6, 0.14]] as const) {
+      ctx.fillStyle = `rgba(255,180,80,${al * a})`;
+      ctx.beginPath(); ctx.ellipse(lx, ly, r * fl, r * 0.8 * fl, 0, 0, 6.283); ctx.fill();
+    }
+    sparks = sparks.filter((sp) => now - sp.at < 1.4);
+    for (const sp of sparks) {
+      if (sp.at > now) continue;
+      ctx.fillStyle = `rgba(110,250,255,${(1 - (now - sp.at) / 1.4) * 0.85 * a})`;
+      ctx.fillRect(Math.round(sp.x), Math.round(sp.y), 1, 1);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    if (!reduced) for (let k = 0; k < 3; k++) {
+      const an = now * (1.8 + k * 0.6) + k * 2;
+      put(lx + Math.cos(an) * (4 + k * 2) + Math.sin(now * 7 + k), ly - 2 + Math.sin(an * 1.3) * (3 + k), `rgba(255,240,200,${0.8 * a})`);
+    }
+  }
+  // lluvia en el aire: rayitas sueltas, distintas en cada fotograma
+  function drawRainAir() {
+    const n = wx === 'rain' ? 70 * wI : wx === 'storm' ? 150 * wI : 0;
+    if (n <= 0) return;
+    ctx.fillStyle = `rgba(225,240,255,${0.45 + 0.15 * (1 - nightCur)})`;
+    for (let k = 0; k < n; k++) {
+      const x = Math.round(Math.random() * (W + 20)), y = Math.round(Math.random() * H);
+      ctx.fillRect(x, y, 1, 2); ctx.fillRect(x - 1, y + 2, 1, 2); ctx.fillRect(x - 2, y + 4, 1, 1);
+    }
+  }
+  // relámpagos: destello breve (nunca más de uno cada varios segundos) y el trueno después
+  function drawLightning() {
+    if (wx !== 'storm' || wI < 0.6) return;
+    if (now > nextBolt) {
+      flashAt = now; nextBolt = now + 7 + Math.random() * 10;
+      const d = 0.3 + Math.random() * 1.2;
+      setTimeout(() => sfx('thunder', 1.3 - d * 0.5), d * 1000);
+    }
+    const e = now - flashAt;
+    const a = e < 0.06 ? 0.4 : e < 0.12 ? 0.08 : e < 0.2 ? 0.3 : e < 0.55 ? 0.3 * (1 - (e - 0.2) / 0.35) : 0;
+    if (a > 0) { ctx.fillStyle = `rgba(235,242,255,${a})`; ctx.fillRect(0, 0, W, H); }
+  }
+
+  // ── Cebo: el cubo del muelle da migas; los peces acuden a comérselas ──
+  let feeding = false, hand = { x: 0, y: 0 };
+  type Crumb = { x0: number; y0: number; x: number; y: number; at: number; dur: number; landed: boolean; bob: number };
+  let crumbs: Crumb[] = [], fedAt = { t: -99, x: 0, y: 0 }, lastCrumbAt = -99;
+  function setFeeding(on: boolean) {
+    if (feeding === on) return;
+    feeding = on; canvas.style.cursor = on ? 'cell' : '';
+    sfx('ui');
+    dispatchEvent(new CustomEvent('sea:feed', { detail: { on } }));
+  }
+  function throwBait(tx: number, ty: number) {
+    const x = Math.max(6, Math.min(W - 6, tx)), y = Math.max(8, Math.min(dockTop - 12, ty));
+    for (let k = 0; k < 6; k++) crumbs.push({ x0: hand.x, y0: hand.y, x: x + (Math.random() - 0.5) * 10, y: y + (Math.random() - 0.5) * 7, at: now + k * 0.03, dur: 0.5 + Math.random() * 0.15, landed: false, bob: Math.random() * 6 });
+    if (crumbs.length > 60) crumbs.splice(0, crumbs.length - 60);
+    lastCrumbAt = now; fedAt = { t: now, x, y };
+    sfx('toss');
+  }
+  function nearestCrumb(x: number, y: number) {
+    let best: Crumb | null = null, bd = 120;
+    for (const c of crumbs) if (c.landed) { const d = Math.hypot(c.x - x, c.y - y); if (d < bd) { bd = d; best = c; } }
+    return best;
+  }
+  function eat(c: Crumb) {
+    crumbs = crumbs.filter((o) => o !== c);
+    ring(c.x, c.y, 2, 1.4, 0.7);
+    sfx('nom');
+    if (nightCur > 0.5) for (let k = 0; k < 3; k++) sparks.push({ x: c.x + (Math.random() - 0.5) * 4, y: c.y + (Math.random() - 0.5) * 3, at: now });
+  }
+  function drawBait(dt: number) {
+    for (const c of crumbs) {
+      const e = now - c.at;
+      if (e < 0) continue;
+      if (!c.landed) {
+        const q = Math.min(1, e / c.dur);
+        put(c.x0 + (c.x - c.x0) * q, c.y0 + (c.y - c.y0) * q - Math.sin(Math.PI * q) * 14, '#f0d9a0');
+        if (q >= 1) {
+          c.landed = true; c.at = now; ring(c.x, c.y, 1.5, 1, 0.6); sfx('plip');
+          if (nightCur > 0.5) sparks.push({ x: c.x, y: c.y, at: now });
+        }
+        continue;
+      }
+      c.x += Math.sin(now * 0.8 + c.bob) * 0.6 * dt; // flota y se mece
+      if (Math.sin(now * 3 + c.bob) > -0.6) {
+        ctx.globalAlpha = Math.max(0, Math.min(1, (16 - e) / 3)); // se deshace poco a poco
+        put(c.x, c.y, '#e9cf8e');
+        ctx.globalAlpha = 1;
+      }
+    }
+    crumbs = crumbs.filter((c) => !c.landed || now - c.at < 16);
   }
 
   // ── Huevos de Pascua ──
@@ -739,6 +930,17 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
 
     dockTop = top;
     const hx = fx + FISHER.w - 1, hy = fy + 6; // mano
+    hand = { x: hx, y: hy };
+    // farol: de día apagado, de noche encendido
+    {
+      const lx = D.x + LANTERN.x, ly = D.y + LANTERN.y, lit = nightCur > 0.3;
+      rect(lx, ly, 3, 1, '#2a1a10'); rect(lx, ly + 1, 3, 2, lit ? '#fff1a8' : '#c9b48a'); rect(lx, ly + 3, 3, 1, '#2a1a10');
+      if (lit) put(lx + 1, ly + 1, '#ffffff');
+    }
+    if (feeding && Math.sin(now * 6) > -0.2) {
+      const bx = D.x + 43, by = D.y + 11, c = '#ffd166';
+      rect(bx, by, 10, 1, c); rect(bx, by + 9, 10, 1, c); rect(bx, by, 1, 10, c); rect(bx + 9, by, 1, 10, c);
+    }
     if (!spot) spot = { x: hx + 38, y: hy - 70 };
 
     // fase y progreso
@@ -1118,10 +1320,15 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
         adapt(performance.now() - t0);
       }
       ctx.putImageData(img, 0, 0);
+      updateSky(reduced ? 0 : dt);
       drawFish(reduced ? 0 : dt, t);
+      if (!reduced) drawBait(dt);
       drawRocks(t);
       dock(t);
-      if (!reduced) { drawCarp(); drawGull(dt); drawParty(dt); }
+      if (!reduced) { drawRainWater(dt); drawCarp(); drawGull(dt); }
+      drawSkyOver();
+      drawNight();
+      if (!reduced) { drawRainAir(); drawLightning(); drawParty(dt); }
     } else if (paused) last = ms;
     if (!reduced) requestAnimationFrame(frame);
   }
@@ -1149,6 +1356,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   // ¿el clic ha sido sobre un huevo de Pascua? (coordenadas de pixel art)
   function eggClick(x: number, y: number) {
     const D = dockCache;
+    if (D && x >= D.x + 42 && x <= D.x + 54 && y >= D.y + 10 && y <= D.y + 22) { setFeeding(!feeding); return true; }
     if (D && x >= D.x + 5 && x <= D.x + 23 && y >= D.y + 8 && y <= D.y + 24) {
       boxShake = now + 0.25; sfx('knock');
       boxTaps = [...boxTaps.filter((t) => now - t < 2.5), now];
@@ -1164,6 +1372,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
 
   canvas.addEventListener('click', (e) => {
     if (eggClick(e.clientX / PX, e.clientY / PX)) return;
+    if (feeding && !(mode === 'arcade' && phase === 'hook')) { throwBait(e.clientX / PX, e.clientY / PX); return; }
     if (mode === 'arcade') {
       if (now < busyUntil) return; // el clic que cierra una pelea no relanza
       if (phase === 'hook') { opts.arcade?.onStrike(); return; }
@@ -1185,6 +1394,15 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     workers() {
       return { px: PX, w: W, h: H, bands: bands.map((b) => ({ y0: b.y0 * PX, y1: b.y1 * PX, ms: b.cost })), main: bands.length ? null : waterCost };
     },
+    setTime(m: TimeMode) { timeMode = m; if (reduced) frame(0); },
+    setWeather(m: WeatherMode) {
+      weatherMode = m; wxWant = m === 'auto' ? pickWeather() : m; nextWx = now + 240 + Math.random() * 180;
+      if (reduced) frame(0);
+    },
+    sky() { return { night: Math.max(0, nightCur), hour: hourOf(timeMode), weather: wxWant, timeMode, weatherMode }; },
+    setFeeding(on: boolean) { setFeeding(on); },
+    /** Cuándo y dónde (px de pantalla) se echó cebo por última vez. */
+    fed() { return { ago: now - fedAt.t, x: fedAt.x * PX, y: fedAt.y * PX }; },
     setParty(on: boolean) { party = on; if (!on) confetti = []; },
     setMode(m: 'portfolio' | 'arcade') {
       mode = m; fightV = null; jumpV = null; aLure = null;

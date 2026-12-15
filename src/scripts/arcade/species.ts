@@ -29,6 +29,7 @@ export type Species = {
   cm: [number, number]; zones: Zone[]; rock?: 'likes' | 'only';
   lures: LureKey[]; art: Art;
   hint?: [string, string]; // pista extra (es, en)
+  when?: 'night' | 'storm'; // solo sale de noche o con tormenta
 };
 
 export const RARITY: Record<Rarity, { es: string; en: string; color: string; weight: number; coins: number; hp: number; str: number }> = {
@@ -143,6 +144,16 @@ export const SPECIES: Species[] = [
   { id: 'remo', es: 'Pez remo', en: 'Oarfish', rar: 'l', cm: [300, 800], zones: ['f'], lures: ['dorado'],
     art: { kind: 'eel', len: 60, top: '#aeb9c2', side: '#d6dee4', fin: '#d8343a', dorsal: 'crest', pat: [{ t: 'spots', c: '#6b7a86', d: 0.05 }] },
     hint: ['Dicen que solo aparece ante algo que brille como el oro.', 'They say it only shows up for something that shines like gold.'] },
+  // ── Según el cielo ──
+  { id: 'congrio', es: 'Congrio', en: 'Conger eel', rar: 'u', cm: [50, 180], zones: ['n', 'm'], rock: 'likes', lures: ['gusano', 'pez', 'calamar'], when: 'night',
+    art: { kind: 'eel', len: 58, top: '#2a2f36', side: '#4a525c', fin: '#3a4048' },
+    hint: ['Solo sale de noche, entre las rocas', 'Only comes out at night, among the rocks'] },
+  { id: 'linterna', es: 'Pez linterna', en: 'Lanternfish', rar: 'r', cm: [6, 15], zones: ['m', 'f'], lures: ['mosca', 'jig', 'calamar'], when: 'night',
+    art: { len: 28, hgt: 0.24, top: '#1b2a4a', side: '#2f4a78', belly: '#8fa8c8', fin: '#3a5a8a', tail: 'fork', bigEye: true, pat: [{ t: 'spots', c: '#7ff6ff', d: 0.16 }] },
+    hint: ['Sube a la superficie solo de noche', 'Rises to the surface only at night'] },
+  { id: 'volador', es: 'Pez volador', en: 'Flying fish', rar: 'r', cm: [20, 40], zones: ['f'], lures: ['cucharilla', 'mosca'], when: 'storm',
+    art: { len: 34, hgt: 0.22, top: '#1f4f8a', side: '#4f8fd0', belly: '#dfe9f2', fin: '#7fb6e6', tail: 'fork', dorsal: 'tri' },
+    hint: ['Solo con tormenta, lejos del muelle', 'Only in a storm, far from the dock'] },
 ];
 
 export const JUNK = [

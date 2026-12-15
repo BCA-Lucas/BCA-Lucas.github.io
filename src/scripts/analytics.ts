@@ -20,6 +20,8 @@ export function initAnalytics() {
   });
   addEventListener('view:all', () => track('ver-todo', 'Ver todo sin pescar'));
   addEventListener('sea:egg', (e) => track(`huevo-${(e as CustomEvent).detail.id}`, 'Huevo de Pascua'));
+  addEventListener('sky:set', (e) => { const d = (e as CustomEvent).detail; track(`cielo-${d.k}-${d.v}`, 'Cambia el cielo'); });
+  addEventListener('sea:feed', (e) => { if ((e as CustomEvent).detail.on) track('cebo', 'Da de comer a los peces'); });
   addEventListener('sea:workers', () => track('demo-workers', 'Demo de workers'));
   document.getElementById('mode-btn')?.addEventListener('click', () => {
     if (document.body.classList.contains('arcade')) track('modo-arcade', 'Entra en el modo arcade');

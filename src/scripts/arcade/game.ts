@@ -8,6 +8,7 @@ type Sea = {
   setMode(m: 'portfolio' | 'arcade'): void; setArcadeLure(sp: Sprite): void; castRandom(): void; readonly phase: string;
   nibble(): void; hook(): void; fight(v: { tension: number; progress: number; run: boolean; shade: HTMLCanvasElement; len: number }): void;
   caught(c: HTMLCanvasElement, len: number, done: () => void): void; escape(snap: boolean): void;
+  sky(): { night: number; weather: string }; fed(): { ago: number; x: number; y: number };
 };
 
 // ── guardado ──
@@ -41,7 +42,7 @@ const T = {
     enter: 'Modo arcade', exit: 'Salir del arcade', enterS: 'Arcade', exitS: 'Salir', shop: 'Tienda', book: 'Cuaderno',
     hintIdle: 'Haz clic en el agua para lanzar (o pulsa Espacio)', wait: 'Espera la picada…', zone: 'Zona', rocks: 'junto a rocas',
     hook: '¡Ahora! Haz clic', fight: 'Mantén pulsado para recoger · suelta cuando tire', run: '¡Tira fuerte! Suelta', early: 'Demasiado pronto: espera al «!»',
-    missed: 'Se ha escapado. Haz clic en cuanto veas el «!»', lost: 'Se ha soltado…', snap: '¡Sedal roto! Suelta cuando el pez tire',
+    chum: 'peces cebados', missed: 'Se ha escapado. Haz clic en cuanto veas el «!»', lost: 'Se ha soltado…', snap: '¡Sedal roto! Suelta cuando el pez tire',
     newLure: 'Nuevo señuelo disponible en la tienda', size: ['Pequeño', 'Mediano', 'Grande', '¡Enorme!'], unknown: '???',
     newSp: '¡Nueva especie!', record: '¡Récord!', cont: 'Clic o Enter para seguir', coins: 'monedas', caught: 'Capturas',
     lures: 'Señuelos', upgrades: 'Mejoras', buy: 'Comprar', owned: 'Tuyo', use: 'Usar', inUse: 'En uso', need: (n: number) => `Descubre ${n} especies`,
@@ -53,7 +54,7 @@ const T = {
     enter: 'Arcade mode', exit: 'Exit arcade', enterS: 'Arcade', exitS: 'Exit', shop: 'Shop', book: 'Logbook',
     hintIdle: 'Click the water to cast (or press Space)', wait: 'Wait for the bite…', zone: 'Zone', rocks: 'by the rocks',
     hook: 'Now! Click', fight: 'Hold to reel in · let go when it pulls', run: 'It’s pulling! Let go', early: 'Too early: wait for the “!”',
-    missed: 'It got away. Click as soon as you see the “!”', lost: 'It slipped off…', snap: 'Line snapped! Let go when the fish pulls',
+    chum: 'fish are chummed', missed: 'It got away. Click as soon as you see the “!”', lost: 'It slipped off…', snap: 'Line snapped! Let go when the fish pulls',
     newLure: 'New lure available in the shop', size: ['Small', 'Medium', 'Big', 'Huge!'], unknown: '???',
     newSp: 'New species!', record: 'New record!', cont: 'Click or Enter to continue', coins: 'coins', caught: 'Catches',
     lures: 'Lures', upgrades: 'Upgrades', buy: 'Buy', owned: 'Owned', use: 'Use', inUse: 'In use', need: (n: number) => `Discover ${n} species`,
@@ -124,6 +125,7 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
   function roll(): Species | null {
     const L = ARCADE_LURES.find((l) => l.id === save.lure)!;
     const luck = save.up.suerte;
+    const sky = sea.sky(), isNight = sky.night > 0.5, isStorm = sky.weather === 'storm';
     if (Math.random() < 0.05) return null; // basura
     const order: Zone[] = ['n', 'm', 'f'];
     const pool: [Species, number][] = [];
@@ -131,6 +133,8 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
       const bites = s.lures.includes(save.lure) || (save.lure === 'dorado' && s.rar !== 'l');
       if (!bites) continue;
       if (s.rock === 'only' && !land.rock) continue;
+      if (s.when === 'night' && !isNight) continue;
+      if (s.when === 'storm' && !isStorm) continue;
       const zd = Math.min(...s.zones.map((z) => Math.abs(order.indexOf(z) - order.indexOf(land.zone))));
       if (zd > 1 || (zd === 1 && (s.rar === 'e' || s.rar === 'l'))) continue; // lo grande, solo en su zona
       let w = RARITY[s.rar].weight * (zd === 0 ? 1 : 0.2);
@@ -138,6 +142,8 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
       if (s.rar !== 'c') w *= 1 + luck * (s.rar === 'u' ? 0.15 : s.rar === 'r' ? 0.3 : 0.45);
       if (L.rareBoost && s.rar !== 'c') w *= L.rareBoost;
       if (!save.dex[s.id]) w *= 1.25; // empujoncito a lo que aún no tienes
+      if (isNight && s.rar !== 'c') w *= 1.2; // de noche salen cosas raras
+      if (isStorm && (s.rar === 'e' || s.rar === 'l')) w *= 1.5;
       pool.push([s, w]);
     }
     if (!pool.length) return null;
@@ -156,14 +162,18 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
   let target: Species | null = null; // null = basura
   let junkId: (typeof JUNK)[number]['id'] = 'bota';
 
-  function onLanded(info: { dist: number; nearRock: boolean }) {
+  function onLanded(info: { dist: number; nearRock: boolean; x: number; y: number }) {
     if (!on) return;
     clearTimers();
     land = { zone: zoneOf(info.dist), rock: info.nearRock };
     st = 'waiting';
     say(`${t.zone}: ${ZONE_NAME[land.zone][lang === 'es' ? 0 : 1]}${land.rock ? ' · ' + t.rocks : ''} — ${t.wait}`);
-    const hookAt = rand(1.4, 4.4) * (1 - save.up.suerte * 0.08);
-    const n = Math.floor(rand(0, 3.5));
+    // cebo echado hace poco cerca de donde cae el señuelo: pican antes; con lluvia, también
+    const fed = sea.fed(), sky = sea.sky();
+    const chum = fed.ago < 25 && Math.hypot(fed.x - info.x, fed.y - info.y) < 240;
+    const hookAt = rand(1.4, 4.4) * (1 - save.up.suerte * 0.08) * (chum ? 0.55 : 1) * (sky.weather === 'rain' || sky.weather === 'storm' ? 0.85 : 1);
+    if (chum) say(`${t.zone}: ${ZONE_NAME[land.zone][lang === 'es' ? 0 : 1]} · ${t.chum} — ${t.wait}`);
+    const n = Math.floor(rand(0, 3.5)) + (chum ? 1 : 0);
     for (let i = 0; i < n; i++) later(rand(0.5, hookAt - 0.4), () => { if (st === 'waiting') { sea.nibble(); lastNibble = performance.now(); } });
     later(hookAt, () => {
       if (st !== 'waiting') return;

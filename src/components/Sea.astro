@@ -8,6 +8,8 @@ const t = {
     switch: 'EN', href: '/en/', label: 'Read in English',
     arcade: 'Modo arcade',
     lureLabel: 'Señuelo', menuLabel: 'Elegir señuelo', catches: 'pesca', box: 'Caja de señuelos', tip: 'o haz clic en el agua para lanzar',
+    sky: 'Cielo', skyTime: 'Hora', skyWx: 'Tiempo', times: [['auto', 'Tu hora'], ['day', 'Día'], ['dusk', 'Atardecer'], ['night', 'Noche']], wxs: [['auto', 'Al azar'], ['clear', 'Despejado'], ['rain', 'Lluvia'], ['storm', 'Tormenta'], ['fog', 'Niebla']],
+    feedOn: 'Tienes cebo: toca el agua para echárselo a los peces. Toca el cubo otra vez para guardarlo.', feedOff: 'Cebo guardado.', bucket: 'el cubo del muelle da de comer a los peces',
     all: 'Ver todo sin pescar', how: '¿Cómo está hecha?', howShort: 'Cómo está hecha', wk: 'Worker', wkMain: 'Hilo principal', wkRows: 'filas', wkHide: 'Ocultar workers', wkNote: 'Cada franja la calcula un hilo distinto',
     skip: 'Ir directamente a una sección', soundOn: 'Activar sonido', soundOff: 'Silenciar', tagline: 'Seguridad ofensiva + IA aplicada',
   },
@@ -16,6 +18,8 @@ const t = {
     switch: 'ES', href: '/', label: 'Leer en español',
     arcade: 'Arcade mode',
     lureLabel: 'Lure', menuLabel: 'Choose a lure', catches: 'catches', box: 'Tackle box', tip: 'or click the water to cast',
+    sky: 'Sky', skyTime: 'Time', skyWx: 'Weather', times: [['auto', 'Your time'], ['day', 'Day'], ['dusk', 'Sunset'], ['night', 'Night']], wxs: [['auto', 'Random'], ['clear', 'Clear'], ['rain', 'Rain'], ['storm', 'Storm'], ['fog', 'Fog']],
+    feedOn: 'You have bait: tap the water to throw it to the fish. Tap the bucket again to put it away.', feedOff: 'Bait put away.', bucket: 'the bucket on the dock feeds the fish',
     all: 'See everything, no fishing', how: 'How is it made?', howShort: 'How it’s made', wk: 'Worker', wkMain: 'Main thread', wkRows: 'rows', wkHide: 'Hide workers', wkNote: 'Each band is computed by a different thread',
     skip: 'Jump straight to a section', soundOn: 'Turn sound on', soundOff: 'Mute', tagline: 'Offensive security + applied AI',
   },
@@ -46,7 +50,7 @@ import AllView from './AllView.astro';
     <li><button type="button" data-open="howmade">{t.howShort}</button></li>
   </ul>
 </nav>
-<header>
+<header data-feed-on={t.feedOn} data-feed-off={t.feedOff}>
   <div class="left">
     <h1 class="name">Lucas Berrio<span class="sr-only"> · {t.tagline}</span></h1>
     <div class="lures">
@@ -70,7 +74,7 @@ import AllView from './AllView.astro';
           </li>
         ))}
       </ul>
-      <p class="box-tip">{t.tip}</p>
+      <p class="box-tip">{t.tip} · {t.bucket}</p>
       </div>
     </div>
     <div class="shortcuts">
@@ -87,6 +91,22 @@ import AllView from './AllView.astro';
       <g class="mute" fill="currentColor"><path d="M8 3h1v1H8zM9 4h1v1H9zM10 3h1v1h-1zM8 6h1v1H8zM10 6h1v1h-1zM9 5h1v1H9z"/></g>
     </svg>
   </button>
+  <div class="sky">
+    <button id="sky-btn" type="button" aria-expanded="false" aria-controls="sky-panel" aria-label={t.sky} title={t.sky} data-icon="sun">
+      <svg viewBox="0 0 10 10" width="20" height="20" shape-rendering="crispEdges" aria-hidden="true" fill="currentColor">
+        <g class="i-sun"><path d="M4 3h2v1h1v2H6v1H4V6H3V4h1zM4 0h2v1H4zM4 9h2v1H4zM0 4h1v2H0zM9 4h1v2H9zM1 1h1v1H1zM8 1h1v1H8zM1 8h1v1H1zM8 8h1v1H8z"/></g>
+        <g class="i-moon"><path d="M4 1h3v1H5v1H4v4h1v1h2v1H4V8H3V7H2V3h1V2h1z"/><path d="M8 2h1v1H8zM7 4h1v1H7z"/></g>
+        <g class="i-rain"><path d="M3 1h3v1h1v1h2v3H1V3h1V2h1z"/><path d="M2 7h1v1H2zM5 7h1v1H5zM8 7h1v1H8zM1 9h1v1H1zM4 9h1v1H4zM7 9h1v1H7z"/></g>
+        <g class="i-fog"><path d="M1 2h7v1H1zM2 4h8v1H2zM0 6h7v1H0zM2 8h7v1H2z"/></g>
+      </svg>
+    </button>
+    <div id="sky-panel" hidden>
+      <p>{t.skyTime} <span class="sky-now"></span></p>
+      <div class="chips" data-k="time">{t.times.map(([v, l]) => <button type="button" data-v={v} aria-pressed={v === 'auto' ? 'true' : 'false'}>{l}</button>)}</div>
+      <p>{t.skyWx}</p>
+      <div class="chips" data-k="weather">{t.wxs.map(([v, l]) => <button type="button" data-v={v} aria-pressed={v === 'auto' ? 'true' : 'false'}>{l}</button>)}</div>
+    </div>
+  </div>
   <button id="mode-btn" type="button" aria-pressed="false"><span class="l">{t.arcade}</span><span class="s">Arcade</span></button>
   <a class="lang" href={t.href} hreflang={lang === 'es' ? 'en' : 'es'} aria-label={t.label}>{t.switch}</a>
   </div>
@@ -174,6 +194,7 @@ import AllView from './AllView.astro';
   const EGG: Record<string, string> = en
     ? { carp: 'The carp used Splash! …But nothing happened.', partyOn: '🎉 Party mode! Type “awesome” again to stop it', partyOff: 'Party’s over. Back to fishing.' }
     : { carp: '¡La carpa usó Salpicadura! …No pasó nada.', partyOn: '🎉 ¡Modo fiesta! Escribe «awesome» otra vez para pararlo', partyOff: 'Se acabó la fiesta. A pescar.' };
+  const FEED = { on: document.getElementById('sky-panel')!.closest('header')!.dataset.feedOn!, off: document.getElementById('sky-panel')!.closest('header')!.dataset.feedOff! };
   const toastEl = document.getElementById('arcade-toast')!;
   let toastT = 0;
   const toast = (msg: string) => {
@@ -196,6 +217,31 @@ import AllView from './AllView.astro';
   });
 
   initAnalytics();
+
+  // ── cielo: hora y tiempo ──
+  const skyBtn = document.getElementById('sky-btn') as HTMLButtonElement;
+  const skyPanel = document.getElementById('sky-panel')!;
+  const skyNow = skyPanel.querySelector<HTMLElement>('.sky-now')!;
+  const skyIcon = () => {
+    const s = sea.sky();
+    skyBtn.dataset.icon = s.weather === 'rain' || s.weather === 'storm' ? 'rain' : s.weather === 'fog' ? 'fog' : s.night > 0.5 ? 'moon' : 'sun';
+    const h = Math.floor(s.hour), m = Math.round((s.hour - h) * 60);
+    skyNow.textContent = s.timeMode === 'auto' ? `· ${String(h).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` : '';
+  };
+  setInterval(skyIcon, 2000); setTimeout(skyIcon, 300);
+  const skyOpen = (o: boolean) => { skyPanel.hidden = !o; skyBtn.setAttribute('aria-expanded', String(o)); };
+  skyBtn.addEventListener('click', () => skyOpen(skyPanel.hidden));
+  skyPanel.querySelectorAll<HTMLElement>('.chips').forEach((g) => g.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.addEventListener('click', () => {
+    g.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+    if (g.dataset.k === 'time') sea.setTime(b.dataset.v as 'auto'); else sea.setWeather(b.dataset.v as 'auto');
+    window.dispatchEvent(new CustomEvent('sky:set', { detail: { k: g.dataset.k, v: b.dataset.v } }));
+    setTimeout(skyIcon, 50);
+  })));
+  document.addEventListener('pointerdown', (e) => { if (!skyPanel.hidden && !(e.target as Element).closest?.('.sky')) skyOpen(false); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!skyPanel.hidden) { skyOpen(false); skyBtn.focus(); } sea.setFeeding(false); } });
+
+  // ── cebo ──
+  window.addEventListener('sea:feed', (e) => toast((e as CustomEvent).detail.on ? FEED.on : FEED.off));
 
   const btn = document.querySelector<HTMLButtonElement>('.lure-btn')!;
   const panel = document.getElementById('lure-panel')!;
@@ -332,7 +378,7 @@ import AllView from './AllView.astro';
     header { padding: 14px 12px; }
     .left { max-width: 100%; }
     .right { position: absolute; top: 14px; right: 12px; flex-wrap: nowrap; max-width: none; gap: 8px; }
-    #sound-btn { width: 36px; height: 30px; }
+
   }
 
   /* menú de secciones: invisible hasta que recibe el foco del tabulador */
@@ -367,6 +413,27 @@ import AllView from './AllView.astro';
     background: rgba(4, 50, 58, 0.92); padding: 8px 8px 8px 14px; border-radius: 999px; pointer-events: auto; color: #f5f1e8;
   }
   #workers .wk-bar button { font: 600 12px/1 var(--sans); padding: 8px 12px; border: 0; border-radius: 999px; background: #ffd166; color: #3a2416; cursor: pointer; }
+  .sky { position: relative; pointer-events: auto; }
+  #sky-btn {
+    display: grid; place-items: center; width: 40px; height: 32px; padding: 0; border: 0; cursor: pointer;
+    color: #046f7d; background: #f5f1e8; box-shadow: 3px 3px 0 #046f7d;
+  }
+  #sky-btn:hover { background: #ffd166; }
+  #sky-btn:focus-visible { outline: 3px solid #ffd166; outline-offset: 3px; }
+  #sky-btn g { display: none; }
+  #sky-btn[data-icon='sun'] .i-sun, #sky-btn[data-icon='moon'] .i-moon, #sky-btn[data-icon='rain'] .i-rain, #sky-btn[data-icon='fog'] .i-fog { display: inline; }
+  #sky-panel {
+    position: absolute; right: 0; top: calc(100% + 10px); width: 270px; padding: 12px; z-index: 20;
+    background: #fffaf0; color: #1d1410; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,30,40,.35); font: 13px/1.3 var(--sans);
+  }
+  #sky-panel p { margin: 0 0 6px; font-weight: 600; color: #6b5a4c; }
+  #sky-panel .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+  #sky-panel .chips:last-child { margin-bottom: 0; }
+  #sky-panel button {
+    font: 600 13px/1 var(--sans); padding: 8px 10px; border: 0; border-radius: 999px; cursor: pointer; background: #efe6d6; color: #3a2416;
+  }
+  #sky-panel button[aria-pressed='true'] { background: #048d9f; color: #fff; }
+  #sky-panel button:focus-visible { outline: 3px solid #11aec1; outline-offset: 2px; }
   #sound-btn {
     pointer-events: auto; display: grid; place-items: center; width: 40px; height: 32px; padding: 0; border: 0; cursor: pointer;
     color: #046f7d; background: #f5f1e8; box-shadow: 3px 3px 0 #046f7d;
@@ -385,4 +452,10 @@ import AllView from './AllView.astro';
     background: rgba(4, 80, 92, 0.85); padding: 8px 12px; text-align: center; max-width: 90vw;
   }
   @media (prefers-reduced-motion: reduce) { :global(body.party) .name { animation: none; } #lure-panel { animation: none; } .lure-btn, #lure-menu button .icon { transition: none; } }
+  /* móvil: va al final para ganar a las reglas generales de arriba */
+  @media (max-width: 600px) {
+    .right { gap: 6px; }
+    #sound-btn, #sky-btn { width: 30px; height: 30px; }
+    #sky-panel { position: fixed; left: 12px; right: 12px; top: 60px; width: auto; }
+  }
 </style>

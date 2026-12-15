@@ -6,6 +6,7 @@ let ac: AudioContext | null = null;
 let master: GainNode;
 let noiseBuf: AudioBuffer;
 let on = false;
+let rainGain: GainNode | null = null, rainLevel = 0;
 const last: Record<string, number> = {};
 
 function ensure() {
@@ -19,6 +20,12 @@ function ensure() {
   let b = 0;
   for (let i = 0; i < d.length; i++) { b = (b + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = b * 3.5 + (Math.random() * 2 - 1) * 0.02; } // ruido marrón
   waves();
+  // lluvia: ruido agudo y suave cuyo volumen marca el motor
+  const src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1400;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500;
+  rainGain = ac.createGain(); rainGain.gain.value = rainLevel * 0.5;
+  src.connect(hp).connect(lp).connect(rainGain).connect(master); src.start();
 }
 
 /** Olas: ruido grave filtrado cuyo volumen sube y baja despacio, como la resaca. */
@@ -78,8 +85,12 @@ const SFX: Record<string, (p: number) => void> = {
   gull: () => { tone(1500, 0.16, 'triangle', 0.035, 950); tone(1450, 0.2, 'triangle', 0.03, 850, 0.2); },
   party: () => { arp([392, 523, 659, 784, 1047], 0.06, 'square', 0.05); noise(0.4, 'highpass', 4000, 0.08); },
   ui: () => tone(660, 0.04, 'triangle', 0.05),
+  thunder: (p) => { noise(2.6, 'lowpass', 260, 0.9 * Math.min(1.2, p), 60); noise(0.5, 'lowpass', 900, 0.4 * p, 200); },
+  toss: () => noise(0.18, 'bandpass', 1800, 0.15, 900, 2),
+  plip: () => tone(1100 + Math.random() * 400, 0.05, 'sine', 0.05, 1800),
+  nom: () => { tone(520, 0.05, 'sine', 0.09, 260); tone(700, 0.04, 'sine', 0.05, 350, 0.06); },
 };
-const MIN_GAP: Record<string, number> = { splash: 0.08, reelTick: 0.06, gull: 2 };
+const MIN_GAP: Record<string, number> = { splash: 0.08, reelTick: 0.06, gull: 2, plip: 0.05, nom: 0.08 };
 
 export function play(n: string, p = 1) {
   if (!on || !ac || !SFX[n]) return;
@@ -99,4 +110,8 @@ export const soundOn = () => on;
 /** ¿Lo dejó encendido la última vez? (el navegador exige un gesto antes de sonar) */
 export const soundSaved = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
 
+addEventListener('sea:rain', (e) => {
+  rainLevel = (e as CustomEvent).detail.level;
+  if (ac && rainGain) rainGain.gain.setTargetAtTime(rainLevel * 0.5, ac.currentTime, 0.8);
+});
 addEventListener('sea:sfx', (e) => { const d = (e as CustomEvent).detail; play(d.n, d.p ?? 1); });

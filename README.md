@@ -29,13 +29,21 @@ npm run dev
 
 Botón «Modo arcade» arriba a la derecha. Convierte el portfolio en un juego de pesca:
 
-- **44 especies** en 5 rarezas (14 comunes, 12 poco comunes, 9 raras, 6 épicas y 3 legendarias), más basura; la botella con mensaje trae una pista de una especie que te falta. Cada sprite se genera por código a partir de unos pocos rasgos (`src/scripts/arcade/fishart.ts`).
+- **47 especies** en 5 rarezas (14 comunes, 13 poco comunes, 11 raras, 6 épicas y 3 legendarias), más basura; la botella con mensaje trae una pista de una especie que te falta. Cada sprite se genera por código a partir de unos pocos rasgos (`src/scripts/arcade/fishart.ts`).
 - Lo que pica depende de **la zona** (cerca, media distancia o lejos del muelle), de si has lanzado **junto a rocas** y del **señuelo**. Los datos están en `src/scripts/arcade/species.ts`.
 - **Picada:** mordisqueos y luego un «!»; haz clic a tiempo (si haces clic antes, recoges el señuelo).
 - **Pelea:** mantén pulsado para recoger y suelta cuando el pez tira, o se rompe el sedal.
 - **8 señuelos** que se compran con monedas y algunos piden haber descubierto cierto número de especies. **3 mejoras** de 3 niveles: carrete, sedal y suerte.
 - **Cuaderno de pesca** con siluetas, récords y pistas. El progreso se guarda en `localStorage`.
 - Se puede jugar con teclado: Espacio lanza, engancha y recoge; Enter cierra la captura.
+
+## Cielo y cebo
+
+- **Día y noche con la hora real** del visitante: amanecer y atardecer cálidos; de noche el agua se oscurece, se enciende el farol del muelle, la luna se refleja y el plancton brilla al paso de los peces, las gotas y los chapoteos.
+- **Tiempo dinámico**: despejado, lluvia (gotas y ondas en el agua, sombras de nubes), tormenta (relámpagos y truenos) o niebla. Cambia solo cada pocos minutos.
+- El botón del cielo (junto al del sonido) deja fijar la hora y el tiempo. Lógica y texturas en `src/scripts/sky.ts`.
+- **Cebo**: el cubo del muelle da migas; al tocar el agua se echan, los peces acuden a comérselas y vienen otros nuevos. En el arcade, cebar donde cae el señuelo hace que piquen antes.
+- En el arcade, el **congrio** y el **pez linterna** solo salen de noche y el **pez volador** solo con tormenta; de noche suben las rarezas y con lluvia pican antes.
 
 ## Sin pescar
 
