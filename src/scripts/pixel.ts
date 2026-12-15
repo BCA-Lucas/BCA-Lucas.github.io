@@ -3,14 +3,14 @@
 
 export type Sprite = { w: number; h: number; c: HTMLCanvasElement };
 
-type Grid = { w: number; h: number; px: (string | null)[] };
-const grid = (w: number, h: number): Grid => ({ w, h, px: new Array(w * h).fill(null) });
-const inside = (g: Grid, x: number, y: number) => x >= 0 && y >= 0 && x < g.w && y < g.h;
-const set = (g: Grid, x: number, y: number, c: string) => { x = Math.round(x); y = Math.round(y); if (inside(g, x, y)) g.px[y * g.w + x] = c; };
-const get = (g: Grid, x: number, y: number) => (inside(g, x, y) ? g.px[y * g.w + x] : null);
+export type Grid = { w: number; h: number; px: (string | null)[] };
+export const grid = (w: number, h: number): Grid => ({ w, h, px: new Array(w * h).fill(null) });
+export const inside = (g: Grid, x: number, y: number) => x >= 0 && y >= 0 && x < g.w && y < g.h;
+export const set = (g: Grid, x: number, y: number, c: string) => { x = Math.round(x); y = Math.round(y); if (inside(g, x, y)) g.px[y * g.w + x] = c; };
+export const get = (g: Grid, x: number, y: number) => (inside(g, x, y) ? g.px[y * g.w + x] : null);
 
 /** Contorno de 1 px alrededor de todo lo pintado (sin diagonales, como el pixel art clásico). */
-function outline(g: Grid, color: string) {
+export function outline(g: Grid, color: string) {
   const add: number[] = [];
   for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
     if (get(g, x, y)) continue;
@@ -19,7 +19,7 @@ function outline(g: Grid, color: string) {
   for (const i of add) g.px[i] = color;
 }
 
-function toSprite(g: Grid): Sprite {
+export function toSprite(g: Grid): Sprite {
   const c = document.createElement('canvas');
   c.width = g.w; c.height = g.h;
   const ctx = c.getContext('2d')!;
@@ -30,7 +30,7 @@ function toSprite(g: Grid): Sprite {
 // Luz desde arriba a la izquierda, algo de frente
 const LX = -0.55, LY = -0.65, LZ = 0.52;
 /** Elige un tono de una rampa (oscuro → claro) según la normal; el dither suaviza los saltos. */
-function lit(ramp: string[], nx: number, ny: number, nz: number, x: number, y: number) {
+export function lit(ramp: string[], nx: number, ny: number, nz: number, x: number, y: number) {
   const d = Math.max(0, nx * LX + ny * LY + nz * LZ);
   const bz = (((x & 1) * 2 + (y & 1)) * 0.25 - 0.375) * 0.12; // dither 2×2 muy suave
   const i = Math.min(ramp.length - 1, Math.max(0, Math.floor((d + bz) * ramp.length)));
@@ -38,12 +38,12 @@ function lit(ramp: string[], nx: number, ny: number, nz: number, x: number, y: n
 }
 
 // Ruido barato determinista
-const h2 = (x: number, y: number, s: number) => {
+export const h2 = (x: number, y: number, s: number) => {
   let h = (x * 374761393 + y * 668265263 + s * 982451653) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 };
-function vnoise(x: number, y: number, s: number) {
+export function vnoise(x: number, y: number, s: number) {
   const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
   const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
   const a = h2(xi, yi, s), b = h2(xi + 1, yi, s), c = h2(xi, yi + 1, s), d = h2(xi + 1, yi + 1, s);
@@ -102,7 +102,7 @@ const S = 28;
 const OUT = '#1d1410';
 const HOOK = ['#5e666e', '#8a9096', '#c0c6cc', '#eef2f5'];
 
-function disc(g: Grid, cx: number, cy: number, r: number, ramp: (x: number, y: number) => string[] | null) {
+export function disc(g: Grid, cx: number, cy: number, r: number, ramp: (x: number, y: number) => string[] | null) {
   for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
     const nx = (x + 0.5 - cx) / r, ny = (y + 0.5 - cy) / r, q = nx * nx + ny * ny;
     if (q > 1) continue;
@@ -110,7 +110,7 @@ function disc(g: Grid, cx: number, cy: number, r: number, ramp: (x: number, y: n
     if (rp) set(g, x, y, lit(rp, nx, ny, Math.sqrt(1 - q), x, y));
   }
 }
-function ellipse(g: Grid, cx: number, cy: number, rx: number, ry: number, ramp: (x: number, y: number, nx: number, ny: number) => string[] | null) {
+export function ellipse(g: Grid, cx: number, cy: number, rx: number, ry: number, ramp: (x: number, y: number, nx: number, ny: number) => string[] | null) {
   for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
     const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry, q = nx * nx + ny * ny;
     if (q > 1) continue;
@@ -118,7 +118,7 @@ function ellipse(g: Grid, cx: number, cy: number, rx: number, ry: number, ramp: 
     if (rp) set(g, x, y, lit(rp, nx * 0.8, ny * 0.8, Math.sqrt(1 - q), x, y));
   }
 }
-function seg(g: Grid, x0: number, y0: number, x1: number, y1: number, c: string) {
+export function seg(g: Grid, x0: number, y0: number, x1: number, y1: number, c: string) {
   const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2 + 1;
   for (let i = 0; i <= n; i++) set(g, x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n, c);
 }
@@ -238,6 +238,69 @@ export const LURE_ICONS: Record<string, () => Sprite> = {
     return toSprite(g);
   },
 };
+
+// Señuelos que solo existen en el modo arcade
+Object.assign(LURE_ICONS, {
+  jig() {
+    const g = grid(S, S);
+    const HEAD = ['#5a1a6e', '#8a2fa8', '#b85bd6', '#e0a3f0', '#fbe4ff'];
+    // cabeza de plomo redonda con ojo
+    disc(g, 9, 10, 5, () => HEAD);
+    disc(g, 8, 9, 1.8, () => ['#c9b400', '#f2dc3a', '#fff27a', '#ffffff']);
+    set(g, 8, 9, '#111'); set(g, 9, 9, '#111');
+    // anilla arriba
+    for (let a = 0; a < 6.283; a += 0.4) set(g, 9 + Math.cos(a) * 1.6, 3 + Math.sin(a) * 1.6, HOOK[2]);
+    // faldón de vinilo: tiras que se abren hacia atrás
+    const SK = ['#2a7a3a', '#46b85a', '#ffd166', '#46b85a', '#e5484d', '#46b85a'];
+    for (let k = 0; k < 6; k++) {
+      const a = -0.35 + k * 0.14;
+      for (let i = 0; i < 14; i++) set(g, 13 + i * Math.cos(a), 10 + i * Math.sin(a) + Math.sin(i * 0.6 + k) * 0.8, SK[k]);
+    }
+    // anzuelo que sale por debajo
+    seg(g, 12, 13, 12, 20, HOOK[2]);
+    for (let a = 0; a <= Math.PI; a += 0.15) set(g, 12 + (2.5 - Math.cos(a) * 2.5), 20 + Math.sin(a) * 3, a < 1.6 ? HOOK[1] : HOOK[2]);
+    seg(g, 17, 20, 17, 17, HOOK[3]);
+    outline(g, OUT);
+    return toSprite(g);
+  },
+  calamar() {
+    const g = grid(S, S);
+    const BODY = ['#8a2a1c', '#c94a30', '#f07a4a', '#ffb08a', '#ffe0cc'];
+    // manto con aletas, apuntando arriba
+    ellipse(g, 14, 9, 4.5, 7, () => BODY);
+    for (let y = 2; y <= 7; y++) { const w = (7 - y) * 0.6 + 1; for (let d = 1; d <= w; d++) { set(g, 9.5 - d + 1, y + 2, '#e5603a'); set(g, 18.5 + d - 1, y + 2, '#e5603a'); } }
+    // puntos de cromatóforos
+    for (const [x, y] of [[13, 6], [15, 9], [12, 11], [16, 12], [14, 3]]) set(g, x, y, '#7a1f14');
+    // ojos
+    for (const x of [11, 17]) { disc(g, x, 16, 1.6, () => ['#e8e8e8', '#ffffff', '#ffffff', '#ffffff']); set(g, x, 16, '#111'); }
+    // tentáculos
+    for (let k = 0; k < 6; k++) {
+      const bx = 10 + k * 1.6;
+      for (let i = 0; i < 8; i++) set(g, bx + Math.sin(i * 0.7 + k) * 0.9, 18 + i, i > 5 ? '#ffb08a' : '#f07a4a');
+    }
+    // corona de anzuelos
+    for (const d of [-2, 0, 2]) { set(g, 14 + d, 26, HOOK[2]); set(g, 14 + d, 27, HOOK[3]); }
+    outline(g, OUT);
+    return toSprite(g);
+  },
+  dorado() {
+    const g = grid(S, S);
+    const GOLD = ['#6e4a10', '#b07a14', '#e8b33a', '#ffe07a', '#fffbe0'];
+    for (let a = 0; a < 6.283; a += 0.3) set(g, 14 + Math.cos(a) * 2, 3 + Math.sin(a) * 2, HOOK[2]);
+    seg(g, 14, 5, 14, 6, HOOK[1]);
+    // pala con forma de pez dorado
+    ellipse(g, 14, 14, 6.5, 8, () => GOLD);
+    for (let y = 8; y <= 20; y++) if (get(g, 14, y)) set(g, 12, y, '#fffbe0');
+    // gemas
+    disc(g, 14, 11, 1.6, () => ['#0e5a7a', '#1f8fbf', '#5fd3df', '#d4f9ff']);
+    disc(g, 14, 16, 1.6, () => ['#7a161b', '#c9343a', '#ff6b6b', '#ffd6cf']);
+    treble(g, 14, 21);
+    outline(g, OUT);
+    // destellos alrededor
+    for (const [x, y] of [[4, 6], [24, 9], [5, 20], [23, 22]]) { set(g, x, y, '#ffffff'); set(g, x - 1, y, '#ffe07a'); set(g, x + 1, y, '#ffe07a'); set(g, x, y - 1, '#ffe07a'); set(g, x, y + 1, '#ffe07a'); }
+    return toSprite(g);
+  },
+});
 
 const cache = new Map<string, Sprite>();
 /** Pinta el icono HD de un señuelo en un canvas de la interfaz (escalar con CSS pixelado). */

@@ -14,8 +14,8 @@ const hash = (x: number, y: number, s: number) => {
 };
 
 // ── Sprites ───────────────────────────────────────────────────────────────
-type Sprite = { w: number; h: number; c: HTMLCanvasElement };
-function sprite(rows: string[], pal: Record<string, string>): Sprite {
+export type Sprite = { w: number; h: number; c: HTMLCanvasElement };
+export function sprite(rows: string[], pal: Record<string, string>): Sprite {
   const h = rows.length, w = rows[0].length;
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
@@ -25,7 +25,7 @@ function sprite(rows: string[], pal: Record<string, string>): Sprite {
   }));
   return { w, h, c };
 }
-function silhouette(s: Sprite, color: string): Sprite {
+export function silhouette(s: Sprite, color: string): Sprite {
   const c = document.createElement('canvas');
   c.width = s.w; c.height = s.h;
   const g = c.getContext('2d')!;
@@ -277,7 +277,16 @@ export function paintSprite(target: HTMLCanvasElement, s: Sprite, box = 12) {
 }
 
 // ── Escena ────────────────────────────────────────────────────────────────
-export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: LureId, item: ItemId | undefined, at: { x: number; y: number }) => void } = {}) {
+/** Ganchos del modo arcade: el motor dibuja, el juego (arcade/game.ts) decide. */
+export type ArcadeHooks = {
+  onLanded(info: { dist: number; nearRock: boolean; x: number; y: number }): void;
+  onCancel(): void; // se recogió el señuelo antes de tiempo
+  onStrike(): void; // clic durante la picada
+  onHold(down: boolean): void; // mantener pulsado durante la pelea
+};
+export type FightView = { tension: number; progress: number; run: boolean; shade: HTMLCanvasElement; len: number };
+
+export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: LureId, item: ItemId | undefined, at: { x: number; y: number }) => void; arcade?: ArcadeHooks } = {}) {
   // baraja de proyectos: salen en orden aleatorio y no se repiten hasta haber salido todos
   let deck: ItemId[] = [];
   let item: ItemId | null = null;
@@ -301,7 +310,14 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   let nextLure: LureId = 'mosca';
   let now = 0;
   // Lanzamiento: idle → reel (recoger) → windup (caña atrás) → flight (vuelo) → land (chapoteo) → idle
-  type Phase = 'idle' | 'reel' | 'windup' | 'flight' | 'land' | 'bite';
+  // arcade: land → wait (mordisqueos) → hook (¡!) → fight (pelea) → jump (sale del agua) → idle
+  type Phase = 'idle' | 'reel' | 'windup' | 'flight' | 'land' | 'bite' | 'wait' | 'hook' | 'fight' | 'jump';
+  let mode: 'portfolio' | 'arcade' = 'portfolio';
+  let aLure: Sprite | null = null; // sprite del señuelo arcade en el agua
+  let fightV: FightView | null = null;
+  let fightPos: { x: number; y: number } = { x: 0, y: 0 };
+  let jumpV: { c: HTMLCanvasElement; len: number; from: { x: number; y: number }; done: () => void } | null = null;
+  let nibbleAt = -9, busyUntil = 0;
   let phase: Phase = 'idle', phaseAt = 0;
   type Pt = { x: number; y: number };
   let spot: Pt | null = null; // dónde flota el señuelo
@@ -652,6 +668,16 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       makeSplash(target.x, target.y);
       scareAndAttract(target.x, target.y);
       go('land');
+    } else if (phase === 'land' && el >= 0.5 && mode === 'arcade') {
+      go('wait');
+      const far = Math.hypot(Math.max(lastTip.x, W - lastTip.x), lastTip.y) || 1;
+      const dist = Math.min(1, Math.hypot(spot.x - lastTip.x, spot.y - lastTip.y) / (far * 0.85));
+      const nearRock = rocks.some((r) => Math.hypot(r.x - spot!.x, r.y - spot!.y) < r.s.w / 2 + 14);
+      opts.arcade?.onLanded({ dist, nearRock, x: spot.x * PX, y: spot.y * PX });
+    } else if (phase === 'jump' && el >= 0.95) {
+      const j = jumpV; jumpV = null; busyUntil = now + 0.3;
+      go('idle');
+      j?.done();
     } else if (phase === 'land' && el >= 0.5) {
       if (lure === 'cucharilla') item = draw();
       struck = false;
@@ -675,6 +701,10 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       else if (lure === 'gusano' && pe > 1.6) tension = 1;
       else if (lure === 'pez') tension = pe < 1.6 ? 0.5 : pe < 2.0 ? 1 : 0;
     }
+    if (phase === 'hook') tension = 0.7;
+    else if (phase === 'wait' && now - nibbleAt < 0.35) tension = 0.25;
+    else if (phase === 'fight' && fightV) tension = Math.min(1, 0.35 + fightV.tension * 0.65);
+    else if (phase === 'jump') tension = 0.4;
     lean = { x: lean.x + ((tension > 0.5 ? 1 : 0) - lean.x) * 0.3, y: lean.y + ((tension > 0.5 ? -1 : 0) - lean.y) * 0.3 };
 
     // ángulo de la caña: 0 = tumbada hacia delante, π/2 = vertical, >π/2 = por detrás de la cabeza
@@ -707,12 +737,27 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     put(tipX, tipY, '#e5484d');
 
     // posición del señuelo según la fase
-    const L = LURES[lure];
+    const L = mode === 'arcade' && aLure ? aLure : LURES[lure];
     let lx = spot.x, ly = spot.y, lz = 0; // lz = altura sobre el agua
     let dip = 0; // cuánto se hunde la boya cuando pica
-    if (phase === 'idle' || phase === 'land' || phase === 'bite') {
+    if (phase === 'fight' && fightV) {
+      // el pez tira: el señuelo se acerca al muelle según el progreso y da tirones de lado
+      const ex = hx, ey = hy - 16;
+      const f = fightV.progress * 0.85;
+      let px = -(ey - spot.y), py = ex - spot.x;
+      const pl = Math.hypot(px, py) || 1; px /= pl; py /= pl;
+      const amp = fightV.run ? 4 : 1.5;
+      const z = Math.sin(now * (fightV.run ? 9 : 3)) * amp + Math.sin(now * 2.3) * 1.5;
+      lx = spot.x + (ex - spot.x) * f + px * z;
+      ly = spot.y + (ey - spot.y) * f + py * z;
+      fightPos = { x: lx, y: ly };
+    } else if (phase === 'jump' && jumpV) {
+      lx = jumpV.from.x; ly = jumpV.from.y;
+    } else if (phase === 'idle' || phase === 'land' || phase === 'bite' || phase === 'wait' || phase === 'hook') {
       lx += Math.sin(now * 0.7) * 1.2;
       ly += Math.sin(now * 1.6) * 1;
+      if (phase === 'wait' && now - nibbleAt < 0.35) { dip = Math.sin(((now - nibbleAt) / 0.35) * Math.PI) * 2.2; lx += Math.sin(now * 50) * 0.5; }
+      if (phase === 'hook') { dip = 2.6 + Math.sin(pe * 28) * 0.9; lx += Math.sin(pe * 40) * 0.9; }
       if (phase === 'bite' && lure === 'pez') {
         // se recoge solo hacia el muelle, nadando en zigzag como un crankbait
         const f = ease(Math.min(1, pe / 1.6)) * 0.45;
@@ -755,7 +800,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     }
     // ondas del señuelo flotando
     lastLure = { x: lx, y: ly };
-    if (phase === 'idle' || (phase === 'bite' && lure !== 'pez' && lure !== 'gusano')) {
+    if (phase === 'idle' || phase === 'wait' || phase === 'hook' || (phase === 'bite' && lure !== 'pez' && lure !== 'gusano')) {
       for (let k = 0; k < 2; k++) {
         const p = (now * 0.6 + k * 0.5) % 1;
         ring(lx + 2, ly + 3, 3 + p * 7, 2 + p * 4, 0.85 * (1 - p));
@@ -789,6 +834,52 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     }
 
     let eaten = false;
+    if (phase === 'fight' && fightV) {
+      // sombra del pez bajo el agua, mirando hacia fuera (huye del muelle)
+      eaten = true;
+      const ang = Math.atan2(ly - hy, lx - hx);
+      const sh = fightV.shade, k = fightV.len / sh.width;
+      ctx.save();
+      ctx.translate(Math.round(lx + 2), Math.round(ly + 2));
+      ctx.rotate(Math.round(ang / (Math.PI / 4)) * (Math.PI / 4));
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(sh, Math.round(-fightV.len * 0.15), Math.round((-sh.height * k) / 2), Math.round(fightV.len), Math.max(2, Math.round(sh.height * k)));
+      ctx.restore();
+      const p = (now * (fightV.run ? 2.2 : 0.9)) % 1;
+      ring(lx + 2, ly + 2, 3 + p * (fightV.run ? 12 : 6), 2 + p * (fightV.run ? 7 : 4), 1 - p);
+      if (fightV.run && hash(Math.floor(now * 12), 5, 1) < 0.5) {
+        for (let k2 = 0; k2 < 3; k2++) put(lx + 2 + (hash(Math.floor(now * 12), k2, 2) - 0.5) * 10, ly - 1 - hash(Math.floor(now * 12), k2, 3) * 5, '#ffffff');
+      }
+    }
+    if (phase === 'jump' && jumpV) {
+      // sale del agua en arco hasta la mano del pescador, girando
+      eaten = true;
+      const q = Math.min(1, pe / 0.95), e2 = ease(q);
+      const x2 = jumpV.from.x + (hx - jumpV.from.x) * e2, y2 = jumpV.from.y + (hy - 2 - jumpV.from.y) * e2;
+      const z = Math.sin(Math.PI * q) * (18 + jumpV.len * 0.3);
+      if (q < 0.15) { ring(jumpV.from.x + 2, jumpV.from.y + 2, 3 + q * 50, 2 + q * 30, 1); ring(jumpV.from.x + 2, jumpV.from.y + 2, 2 + q * 30, 1 + q * 18, 0.7); }
+      ctx.fillStyle = 'rgba(3,70,84,0.45)';
+      ctx.fillRect(Math.round(x2 - jumpV.len / 3), Math.round(y2 + 2), Math.round((jumpV.len * 2) / 3), 2);
+      line(lastTip.x, lastTip.y, x2, y2 - z * 0.6, 'rgba(3,70,84,0.9)');
+      const k = jumpV.len / jumpV.c.width;
+      ctx.save();
+      ctx.translate(Math.round(x2), Math.round(y2 - z * 0.6));
+      ctx.rotate(Math.round((Math.sin(q * 9) * 0.6) / (Math.PI / 8)) * (Math.PI / 8));
+      ctx.drawImage(jumpV.c, Math.round(-jumpV.len / 2), Math.round((-jumpV.c.height * k) / 2), Math.round(jumpV.len), Math.max(2, Math.round(jumpV.c.height * k)));
+      ctx.restore();
+      for (let k2 = 0; k2 < 4; k2++) {
+        const a = now * 6 + k2 * 1.57, r = jumpV.len * 0.6 + 3;
+        put(x2 + Math.cos(a) * r, y2 - z * 0.6 + Math.sin(a) * r * 0.6, k2 % 2 ? '#fff1a8' : '#ffffff');
+      }
+    }
+    if (phase === 'hook') {
+      // bocadillo con exclamación sobre el señuelo
+      const bx = Math.round(lx - 2), by = Math.round(ly - 14 - Math.abs(Math.sin(pe * 10)) * 2);
+      ctx.fillStyle = '#1d1410'; ctx.fillRect(bx - 1, by - 1, 9, 11);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(bx, by, 7, 9);
+      ctx.fillStyle = '#e5484d'; ctx.fillRect(bx + 3, by + 1, 2, 5); ctx.fillRect(bx + 3, by + 7, 2, 1);
+      ctx.fillStyle = '#1d1410'; ctx.fillRect(bx + 3, by + 10, 2, 1);
+    }
     if (phase === 'bite' && lure === 'gusano') {
       eaten = pe >= 0.6;
       // burbujas que suben y revientan
@@ -964,16 +1055,60 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     const d = Math.hypot(target.x - lastTip.x, target.y - lastTip.y);
     flightDur = 0.45 + Math.min(0.6, d / 260);
     if (reduced) { lure = nextLure; spot = { ...target }; phase = 'idle'; frame(0); return; }
+    if (mode === 'arcade' && (phase === 'wait' || phase === 'hook')) opts.arcade?.onCancel();
     reelFrom = { ...spot };
     go('reel');
   }
 
   canvas.addEventListener('click', (e) => {
+    if (mode === 'arcade') {
+      if (now < busyUntil) return; // el clic que cierra una pelea no relanza
+      if (phase === 'hook') { opts.arcade?.onStrike(); return; }
+      if (phase === 'idle' || phase === 'wait') cast(e.clientX / PX, e.clientY / PX);
+      return;
+    }
     if (phase !== 'idle' && phase !== 'bite') return;
     cast(e.clientX / PX, e.clientY / PX);
   });
+  // pelea: mantener pulsado en el agua para recoger
+  canvas.addEventListener('pointerdown', () => { if (mode === 'arcade' && phase === 'fight') opts.arcade?.onHold(true); });
+  addEventListener('pointerup', () => { if (mode === 'arcade' && phase === 'fight') opts.arcade?.onHold(false); });
 
   return {
+    setMode(m: 'portfolio' | 'arcade') {
+      mode = m; fightV = null; jumpV = null; aLure = null;
+      if (phase !== 'idle') go('idle');
+      releaseSeeker();
+    },
+    get phase() { return phase; },
+    /** Señuelo del arcade: sprite en el agua; relanza al mismo sitio si estaba esperando. */
+    setArcadeLure(sp: Sprite) {
+      aLure = sp;
+      if (phase === 'wait' && spot) cast(spot.x, spot.y);
+    },
+    /** Pide un lanzamiento (para jugar con teclado): a un punto aleatorio por delante. */
+    castRandom() {
+      if (phase !== 'idle' && phase !== 'wait') return;
+      cast(W * (0.15 + Math.random() * 0.7), Math.max(10, dockTop - 30 - Math.random() * (dockTop - 40)));
+    },
+    nibble() { if (phase === 'wait') nibbleAt = now; },
+    hook() { if (phase === 'wait') { go('hook'); scareAndAttract(spot!.x, spot!.y); } },
+    fight(v: FightView) { if (phase === 'hook' || phase === 'fight') { if (phase === 'hook') go('fight'); fightV = v; } },
+    caught(c: HTMLCanvasElement, len: number, done: () => void) {
+      jumpV = { c, len, from: { ...fightPos }, done };
+      spot = { x: fightPos.x, y: Math.min(fightPos.y, dockTop - 24) };
+      fightV = null; makeSplash(fightPos.x, fightPos.y, 16, 1.3); releaseSeeker();
+      go('jump');
+    },
+    /** El pez se escapa (o rompe el sedal): chapoteo y el señuelo vuelve a flotar. */
+    escape(snap: boolean) {
+      const at = phase === 'fight' ? fightPos : spot!;
+      fightV = null; busyUntil = now + 0.3;
+      makeSplash(at.x, at.y, snap ? 18 : 10, snap ? 1.4 : 0.8);
+      spot = { x: at.x, y: Math.min(at.y, dockTop - 24) };
+      releaseSeeker();
+      go('idle');
+    },
     setLure(id: LureId) {
       nextLure = id;
       if ((phase === 'idle' || phase === 'bite') && spot) cast(spot.x, spot.y);

@@ -6,11 +6,13 @@ const t = {
   es: {
     hint: 'Elige un señuelo o haz clic en el agua para lanzar',
     switch: 'EN', href: '/en/', label: 'Read in English',
+    arcade: 'Modo arcade',
     lureLabel: 'Señuelo', menuLabel: 'Elegir señuelo', catches: 'pesca', box: 'Caja de señuelos', tip: 'o haz clic en el agua para lanzar',
   },
   en: {
     hint: 'Pick a lure or click the water to cast',
     switch: 'ES', href: '/', label: 'Leer en español',
+    arcade: 'Arcade mode',
     lureLabel: 'Lure', menuLabel: 'Choose a lure', catches: 'catches', box: 'Tackle box', tip: 'or click the water to cast',
   },
 }[lang];
@@ -27,6 +29,7 @@ import About from './About.astro';
 import Projects from './Projects.astro';
 import Security from './Security.astro';
 import Stack from './Stack.astro';
+import Arcade from './Arcade.astro';
 ---
 <canvas id="sea" aria-hidden="true"></canvas>
 <header>
@@ -52,8 +55,12 @@ import Stack from './Stack.astro';
       </ul>
       </div>
     </div>
+    <div id="arcade-slot"></div>
   </div>
+  <div class="right">
+  <button id="mode-btn" type="button" aria-pressed="false">{t.arcade}</button>
   <a class="lang" href={t.href} hreflang={lang === 'es' ? 'en' : 'es'} aria-label={t.label}>{t.switch}</a>
+  </div>
 </header>
 <p class="hint">{t.hint}</p>
 <Contact lang={lang} />
@@ -61,14 +68,24 @@ import Stack from './Stack.astro';
 <Projects lang={lang} />
 <Security lang={lang} />
 <Stack lang={lang} />
+<Arcade lang={lang} />
 
 <script>
-  import { startSea, type LureId } from '../scripts/sea';
+  import { startSea, type LureId, type ArcadeHooks } from '../scripts/sea';
   import { paintLureHD } from '../scripts/pixel';
+  import { initArcade } from '../scripts/arcade/game';
 
+  const arcade = {} as ArcadeHooks; // se rellena cuando existe el juego
   const sea = startSea(document.getElementById('sea') as HTMLCanvasElement, {
     onCatch: (lure, item, at) => window.dispatchEvent(new CustomEvent('lure:catch', { detail: { lure, item, at } })),
+    arcade: {
+      onLanded: (i) => arcade.onLanded?.(i), onCancel: () => arcade.onCancel?.(),
+      onStrike: () => arcade.onStrike?.(), onHold: (d) => arcade.onHold?.(d),
+    },
   });
+  // el marcador del arcade va en la columna izquierda, debajo del nombre
+  document.getElementById('arcade-slot')!.replaceWith(document.getElementById('arcade-hud')!);
+  Object.assign(arcade, initArcade(sea, document.documentElement.lang === 'en' ? 'en' : 'es'));
   document.querySelectorAll<HTMLCanvasElement>('canvas[data-lure]').forEach((c) => paintLureHD(c, c.dataset.lure!));
 
   window.addEventListener('lure:recast', () => sea.setLure('cucharilla'));
@@ -179,6 +196,7 @@ import Stack from './Stack.astro';
     #lure-menu b { font-size: 16px; }
   }
 
+  .right { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; max-width: 60vw; }
   .lang {
     pointer-events: auto; color: #046f7d; background: #f5f1e8; text-decoration: none;
     padding: 6px 12px; font-size: 14px; box-shadow: 3px 3px 0 #046f7d;

@@ -25,6 +25,18 @@ npm install
 npm run dev
 ```
 
+## Modo arcade
+
+Botón «Modo arcade» arriba a la derecha. Convierte el portfolio en un juego de pesca:
+
+- **44 especies** en 5 rarezas (14 comunes, 12 poco comunes, 9 raras, 6 épicas y 3 legendarias), más basura; la botella con mensaje trae una pista de una especie que te falta. Cada sprite se genera por código a partir de unos pocos rasgos (`src/scripts/arcade/fishart.ts`).
+- Lo que pica depende de **la zona** (cerca, media distancia o lejos del muelle), de si has lanzado **junto a rocas** y del **señuelo**. Los datos están en `src/scripts/arcade/species.ts`.
+- **Picada:** mordisqueos y luego un «!»; haz clic a tiempo (si haces clic antes, recoges el señuelo).
+- **Pelea:** mantén pulsado para recoger y suelta cuando el pez tira, o se rompe el sedal.
+- **8 señuelos** que se compran con monedas y algunos piden haber descubierto cierto número de especies. **3 mejoras** de 3 niveles: carrete, sedal y suerte.
+- **Cuaderno de pesca** con siluetas, récords y pistas. El progreso se guarda en `localStorage`.
+- Se puede jugar con teclado: Espacio lanza, engancha y recoge; Enter cierra la captura.
+
 ## Rendimiento
 
 - El agua se calcula en **varios Web Workers** (hasta 4), cada uno una franja de filas (`src/scripts/water.ts` + `water.worker.ts`); el hilo principal solo vuelca el resultado y pinta los sprites. Sin soporte de workers, se calcula en el hilo principal.
