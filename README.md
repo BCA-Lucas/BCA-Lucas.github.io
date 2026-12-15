@@ -37,6 +37,10 @@ Botón «Modo arcade» arriba a la derecha. Convierte el portfolio en un juego d
 - **Cuaderno de pesca** con siluetas, récords y pistas. El progreso se guarda en `localStorage`.
 - Se puede jugar con teclado: Espacio lanza, engancha y recoge; Enter cierra la captura.
 
+## Huevos de Pascua
+
+Hay unos cuantos. No los voy a listar aquí.
+
 ## Rendimiento
 
 - El agua se calcula en **varios Web Workers** (hasta 4), cada uno una franja de filas (`src/scripts/water.ts` + `water.worker.ts`); el hilo principal solo vuelca el resultado y pinta los sprites. Sin soporte de workers, se calcula en el hilo principal.

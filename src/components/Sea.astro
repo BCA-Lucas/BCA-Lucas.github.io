@@ -94,6 +94,31 @@ import Arcade from './Arcade.astro';
 
   window.addEventListener('lure:recast', () => sea.setLure('cucharilla'));
 
+  // ── huevos de Pascua ──
+  const en = document.documentElement.lang === 'en';
+  const EGG: Record<string, string> = en
+    ? { carp: 'The carp used Splash! …But nothing happened.', diver: 'A diver! I’m Open Water certified too 🤿', partyOn: '🎉 Party mode! Type “awesome” again to stop it', partyOff: 'Party’s over. Back to fishing.' }
+    : { carp: '¡La carpa usó Salpicadura! …No pasó nada.', diver: '¡Un buceador! Yo también tengo el Open Water 🤿', partyOn: '🎉 ¡Modo fiesta! Escribe «awesome» otra vez para pararlo', partyOff: 'Se acabó la fiesta. A pescar.' };
+  const toastEl = document.getElementById('arcade-toast')!;
+  let toastT = 0;
+  const toast = (msg: string) => {
+    toastEl.textContent = msg; toastEl.className = 'show good';
+    clearTimeout(toastT); toastT = window.setTimeout(() => (toastEl.className = ''), 3200);
+  };
+  window.addEventListener('sea:egg', (e) => toast(EGG[(e as CustomEvent).detail.id]));
+  // escribir «awesome» (en cualquier momento, sin campo de texto) activa o apaga la fiesta
+  let typed = '', party = false;
+  window.addEventListener('keydown', (e) => {
+    if (e.key.length !== 1 || (e.target as Element)?.closest?.('input, textarea')) return;
+    typed = (typed + e.key.toLowerCase()).slice(-7);
+    if (typed === 'awesome') {
+      typed = ''; party = !party;
+      document.body.classList.toggle('party', party);
+      sea.setParty(party);
+      toast(party ? EGG.partyOn : EGG.partyOff);
+    }
+  });
+
   const btn = document.querySelector<HTMLButtonElement>('.lure-btn')!;
   const panel = document.getElementById('lure-panel')!;
   const menu = document.getElementById('lure-menu')!;
@@ -148,6 +173,10 @@ import Arcade from './Arcade.astro';
 
 <style>
   #sea { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: crosshair; }
+  :global(body.party) #sea { animation: party-hue 4s linear infinite; }
+  @keyframes party-hue { from { filter: hue-rotate(0deg) saturate(1.3); } to { filter: hue-rotate(360deg) saturate(1.3); } }
+  :global(body.party) .name { animation: party-bounce 0.4s steps(2) infinite alternate; }
+  @keyframes party-bounce { to { transform: translateY(-3px) rotate(-2deg); } }
   header {
     position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between;
     align-items: flex-start; padding: 16px 20px; pointer-events: none;

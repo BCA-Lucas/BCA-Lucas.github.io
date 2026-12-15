@@ -398,7 +398,7 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
   addEventListener('keydown', (e) => {
     if (!on || document.querySelector('dialog[open]')) return;
     if (e.key === 'Enter' && !catchEl.hidden) { e.preventDefault(); closeCatch(); return; }
-    if (e.key !== ' ' || (e.target as Element).closest('button, a, input')) return;
+    if (e.key !== ' ' || (e.target as Element)?.closest?.('button, a, input')) return;
     e.preventDefault();
     if (e.repeat && st !== 'fighting') return;
     if (!catchEl.hidden) closeCatch();

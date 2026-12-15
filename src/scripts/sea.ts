@@ -129,6 +129,37 @@ export function paintLure(target: HTMLCanvasElement, id: LureId) {
   g.drawImage(s.c, Math.floor((11 - s.w) / 2), Math.floor((11 - s.h) / 2));
 }
 
+// Huevo de Pascua: una carpa que salta y chapotea sin conseguir absolutamente nada
+const CARP = sprite([
+  '.....oooo.......',
+  '...ooRRRRoo...oo',
+  '..oRrrrrrrRo.oro',
+  '.oRrsrsrsrrRorro',
+  'owkrrsrsrsrrRrro',
+  'oyyrrrrrrrrrrro.',
+  '.oyyyyyyyyrRorro',
+  '..ooyyyyyyoo.oro',
+  '....oooooo....oo',
+], { o: OUT, R: '#b8321e', r: '#f06a2a', s: '#ffb04a', y: '#ffe2a8', w: '#ffffff', k: '#111111' });
+
+// Buceador visto desde arriba (se dibuja como sombra bajo el agua): brazos delante, botella, aletas
+const DIVER_FRAMES = [0, 1].map((f) => sprite([
+  '..a....a..',
+  '..a....a..',
+  '...a..a...',
+  '...bhhb...',
+  '...bhhb...',
+  '..bbttbb..',
+  '..bbttbb..',
+  '..bbttbb..',
+  '...bttb...',
+  '...b..b...',
+  '...b..b...',
+  f ? '..ff..f..' : '...f..ff.',
+  f ? '..ff..f..' : '...f..ff.',
+  f ? '.fff..f..' : '...f..fff',
+], { a: '#062a33', b: '#062a33', h: '#13414c', t: '#d9b23a', f: '#062a33' }));
+
 // Trucha que salta a por la mosca (mirando a la derecha)
 const TROUT = sprite([
   '....oooooo.....',
@@ -318,6 +349,15 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   let fightPos: { x: number; y: number } = { x: 0, y: 0 };
   let jumpV: { c: HTMLCanvasElement; len: number; from: { x: number; y: number }; done: () => void } | null = null;
   let nibbleAt = -9, busyUntil = 0;
+  // huevos de Pascua
+  let boxTaps: number[] = [], boxShake = 0;
+  let carp: { x: number; y: number; at: number } | null = null;
+  let diver: { x: number; y: number; dir: 1 | -1; kick: number } | null = null, nextDiver = 30 + Math.random() * 40;
+  let smokeUntil = 0, nextSmokeAt = 14 + Math.random() * 16, lastPuff = 0;
+  let puffs: { x: number; y: number; at: number }[] = [];
+  let party = false;
+  let confetti: { x: number; y: number; vx: number; vy: number; c: string }[] = [];
+  const egg = (id: string) => dispatchEvent(new CustomEvent('sea:egg', { detail: { id } }));
   let phase: Phase = 'idle', phaseAt = 0;
   type Pt = { x: number; y: number };
   let spot: Pt | null = null; // dónde flota el señuelo
@@ -565,6 +605,58 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     ctx.restore();
   }
 
+  // ── Huevos de Pascua ──
+  // Buceador: de vez en cuando cruza por debajo, con burbujas que suben
+  function drawDiver(dt: number) {
+    nextDiver -= dt;
+    if (!diver && nextDiver <= 0 && dockCache) {
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      diver = { x: dir > 0 ? -16 : W + 16, y: 55 + Math.random() * Math.max(10, dockCache.platTop - 85), dir, kick: 0 };
+    }
+    if (!diver) return;
+    diver.x += diver.dir * 14 * dt;
+    diver.y += Math.sin(now * 0.7) * 2 * dt;
+    diver.kick += dt * 3;
+    if (diver.x < -30 || diver.x > W + 30) { diver = null; nextDiver = 45 + Math.random() * 60; return; }
+    const fr = DIVER_FRAMES[Math.floor(diver.kick) % 2];
+    ctx.save();
+    ctx.globalAlpha = 0.78;
+    ctx.translate(Math.round(diver.x), Math.round(diver.y));
+    ctx.rotate(diver.dir > 0 ? Math.PI / 2 : -Math.PI / 2); // nada de lado: la cabeza va delante
+    ctx.drawImage(fr.c, -5, -7);
+    ctx.restore();
+    // burbujas: suben desde la cabeza y crecen al llegar arriba
+    for (let k = 0; k < 3; k++) {
+      const q = (now * 0.8 + k / 3) % 1;
+      const bx = diver.x + diver.dir * 6 + Math.sin(q * 9 + k) * 1.5 - diver.dir * q * 10, by = diver.y - q * 3;
+      ring(bx, by, 0.6 + q * 1.4, 0.6 + q * 1.4, 0.9 - q * 0.5);
+    }
+  }
+  // Carpa: salta tres veces junto al muelle, cae de lado y se va
+  function drawCarp() {
+    if (!carp) return;
+    const el = now - carp.at, hop = 0.75, n = 4;
+    if (el > hop * n) { makeSplash(carp.x, carp.y, 14, 1); carp = null; return; }
+    const i = Math.floor(el / hop), q = (el % hop) / hop;
+    const x = carp.x + Math.sin(i * 2.1) * 4, z = Math.sin(Math.PI * q) * (12 + (i % 2) * 6);
+    if (q < 0.08) ring(x + 2, carp.y + 2, 2 + q * 60, 1 + q * 36, 1);
+    ctx.fillStyle = 'rgba(3,70,84,0.45)';
+    ctx.fillRect(Math.round(x - 6), Math.round(carp.y + 1), 12, 2);
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(carp.y - z));
+    ctx.rotate(Math.round(((i % 2 ? 1 : -1) * Math.sin(q * Math.PI * 2) * 0.9) / (Math.PI / 8)) * (Math.PI / 8));
+    if (i % 2) ctx.scale(-1, 1);
+    ctx.drawImage(CARP.c, -8, -5);
+    ctx.restore();
+    if (q > 0.9) ring(x + 2, carp.y + 2, 4 + (q - 0.9) * 60, 2 + (q - 0.9) * 36, 1);
+  }
+  // Fiesta: confeti de colores que cae por toda la pantalla
+  function drawParty(dt: number) {
+    if (party && confetti.length < 160) for (let k = 0; k < 4; k++) confetti.push({ x: Math.random() * W, y: -4, vx: (Math.random() - 0.5) * 14, vy: 18 + Math.random() * 22, c: ['#ff5d8f', '#ffd166', '#5fd3df', '#7ee081', '#b388ff', '#ff8a3d'][Math.floor(Math.random() * 6)] });
+    for (const c of confetti) { c.x += (c.vx + Math.sin(now * 3 + c.y) * 6) * dt; c.y += c.vy * dt; put(c.x, c.y, c.c); if ((Math.floor(now * 8) + Math.round(c.x)) % 2) put(c.x + 1, c.y, c.c); }
+    confetti = confetti.filter((c) => c.y < H + 4);
+  }
+
   // ── Muelle: forma de T, se dibuja una vez y se guarda; solo se animan las ondas ──
   const WOOD = { hi: '#d4a06a', mid: '#b07a46', lo: '#8a5a32', gap: '#3a2416', beam: '#6e4526', beamHi: '#9a6a3e', nail: '#e6d6b4' };
 
@@ -651,9 +743,39 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     ctx.drawImage(D.c, D.x, D.y);
 
     // pescador al final del muelle
-    const fx = Math.floor(D.cx - FISHER.w / 2 + lean.x), fy = Math.floor(top + 4 + lean.y);
+    // la caja de aparejos tiembla al tocarla
+    if (now < boxShake) {
+      const sx = Math.sin(now * 60) > 0 ? 1 : -1;
+      ctx.fillStyle = WOOD.mid; ctx.fillRect(D.x + 8, D.y + 11, 12, 10);
+      ctx.drawImage(D.c, 8, 11, 12, 10, D.x + 8 + sx, D.y + 11, 12, 10);
+    }
+    const dance = party ? Math.round(Math.sin(now * 10)) : 0;
+    const fx = Math.floor(D.cx - FISHER.w / 2 + lean.x + dance), fy = Math.floor(top + 4 + lean.y - (party ? Math.abs(Math.sin(now * 10)) * 1.5 : 0));
     blit(shadow(FISHER), fx + 2, fy + 2);
     blit(FISHER, fx, fy);
+    // de vez en cuando se fuma una pipa: cazoleta bajo el ala del sombrero y humo que se lleva el viento
+    if (!reduced && now > nextSmokeAt && phase === 'idle') { smokeUntil = now + 6; nextSmokeAt = now + 30 + Math.random() * 30; }
+    if (now < smokeUntil) {
+      const px = fx + 4, py = fy + 11;
+      put(px, py, '#5a3a22'); put(px - 1, py, '#5a3a22'); put(px - 2, py - 1, '#3a2416'); put(px - 2, py, '#3a2416');
+      const glow = Math.sin(now * 3) > 0.3;
+      put(px - 2, py - 1, glow ? '#ff7a3d' : '#3a2416');
+      if (now - lastPuff > 0.7 && smokeUntil - now > 1) { puffs.push({ x: px - 2, y: py - 2, at: now }); lastPuff = now; }
+    }
+    puffs = puffs.filter((p) => now - p.at < 2.2);
+    for (const p of puffs) {
+      const a = now - p.at, r = 0.8 + a * 1.3;
+      const x = p.x - a * 5 + Math.sin(a * 3) * 1.2, y = p.y - a * 7;
+      // nubecilla redonda: filas de ancho circular, más clara en el centro
+      ctx.globalAlpha = Math.max(0, 0.7 - a * 0.32);
+      const R = Math.max(1, Math.round(r));
+      for (let dy = -R; dy <= R; dy++) {
+        const w = Math.round(Math.sqrt(Math.max(0, R * R - dy * dy)));
+        ctx.fillStyle = dy < 0 && Math.abs(dy) < R ? '#f4f8f9' : '#c9d6da';
+        ctx.fillRect(Math.round(x - w), Math.round(y + dy), w * 2 + 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
 
     dockTop = top;
     const hx = fx + FISHER.w - 1, hy = fy + 6; // mano
@@ -1036,10 +1158,11 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
         adapt(performance.now() - t0);
       }
       ctx.putImageData(img, 0, 0);
+      if (!reduced) drawDiver(dt);
       drawFish(reduced ? 0 : dt, t);
       drawRocks(t);
       dock(t);
-      if (!reduced) drawGull(dt);
+      if (!reduced) { drawCarp(); drawGull(dt); drawParty(dt); }
     } else if (paused) last = ms;
     if (!reduced) requestAnimationFrame(frame);
   }
@@ -1060,7 +1183,25 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     go('reel');
   }
 
+  // ¿el clic ha sido sobre un huevo de Pascua? (coordenadas de pixel art)
+  function eggClick(x: number, y: number) {
+    const D = dockCache;
+    if (D && x >= D.x + 5 && x <= D.x + 23 && y >= D.y + 8 && y <= D.y + 24) {
+      boxShake = now + 0.25;
+      boxTaps = [...boxTaps.filter((t) => now - t < 2.5), now];
+      if (boxTaps.length >= 6 && !carp) {
+        boxTaps = [];
+        carp = { x: Math.max(12, D.x - 12), y: D.platTop + 34, at: now };
+        egg('carp');
+      }
+      return true;
+    }
+    if (diver && Math.hypot(x - diver.x, y - diver.y) < 12) { egg('diver'); diver.dir = diver.dir > 0 ? 1 : -1; return true; }
+    return false;
+  }
+
   canvas.addEventListener('click', (e) => {
+    if (eggClick(e.clientX / PX, e.clientY / PX)) return;
     if (mode === 'arcade') {
       if (now < busyUntil) return; // el clic que cierra una pelea no relanza
       if (phase === 'hook') { opts.arcade?.onStrike(); return; }
@@ -1075,6 +1216,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   addEventListener('pointerup', () => { if (mode === 'arcade' && phase === 'fight') opts.arcade?.onHold(false); });
 
   return {
+    setParty(on: boolean) { party = on; if (!on) confetti = []; },
     setMode(m: 'portfolio' | 'arcade') {
       mode = m; fightV = null; jumpV = null; aLure = null;
       if (phase !== 'idle') go('idle');
