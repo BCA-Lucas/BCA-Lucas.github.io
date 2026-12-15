@@ -24,3 +24,12 @@ Mi web personal: un mar en pixel art visto desde arriba en el que se pescan mis 
 npm install
 npm run dev
 ```
+
+## Rendimiento
+
+- El agua se calcula en un **Web Worker** (`src/scripts/water.ts` + `water.worker.ts`) y el hilo principal solo copia el buffer y pinta los sprites; si el navegador no admite workers, se calcula en el hilo principal.
+- El ruido lento y el Voronoi profundo se evalúan en una rejilla de 4×4 píxeles y la espuma en una de 2×2, con interpolación bilineal; la sombra de la espuma reutiliza los valores ya calculados.
+- El agua se recalcula a 10 fps, los sprites van a 24 fps, y todo se pausa con una ficha abierta o la pestaña oculta.
+- Calidad adaptativa: si el agua tarda demasiado en un equipo lento, el píxel pasa de 4 a 5 px de pantalla.
+- Imágenes en WebP con `loading="lazy"`, vídeo sin audio con `preload="none"`, y fuente precargada y limitada al subconjunto latino.
+

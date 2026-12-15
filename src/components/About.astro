@@ -26,9 +26,9 @@ const t = {
     close: 'Cerrar',
     gallery: 'Fotos de China',
     trip: [
-      { src: '/viajes/china-arrozales.jpg', w: 1200, h: 900, alt: 'Lucas entre arrozales, con montañas kársticas al fondo', cap: 'Arrozales y montañas kársticas' },
-      { src: '/viajes/china-moto.jpg', w: 675, h: 1200, alt: 'Dos personas en moto por una carretera rural de China', cap: 'En moto por el campo' },
-      { video: '/viajes/xian.mp4', poster: '/viajes/xian-poster.jpg', w: 480, h: 854, alt: 'Vídeo llegando de noche a la estación de Xi’an Norte', cap: 'Llegando a Xi’an Norte, de noche' },
+      { src: '/viajes/china-arrozales.webp', w: 1200, h: 900, alt: 'Lucas entre arrozales, con montañas kársticas al fondo', cap: 'Arrozales y montañas kársticas' },
+      { src: '/viajes/china-moto.webp', w: 675, h: 1200, alt: 'Dos personas en moto por una carretera rural de China', cap: 'En moto por el campo' },
+      { video: '/viajes/xian.mp4', poster: '/viajes/xian-poster.webp', w: 480, h: 854, alt: 'Vídeo llegando de noche a la estación de Xi’an Norte', cap: 'Llegando a Xi’an Norte, de noche' },
     ],
   },
   en: {
@@ -53,16 +53,16 @@ const t = {
     close: 'Close',
     gallery: 'Photos from China',
     trip: [
-      { src: '/viajes/china-arrozales.jpg', w: 1200, h: 900, alt: 'Lucas among rice fields, with karst peaks behind', cap: 'Rice fields and karst peaks' },
-      { src: '/viajes/china-moto.jpg', w: 675, h: 1200, alt: 'Two people on a scooter on a rural road in China', cap: 'Scooter through the countryside' },
-      { video: '/viajes/xian.mp4', poster: '/viajes/xian-poster.jpg', w: 480, h: 854, alt: 'Video arriving at Xi’an North station at night', cap: 'Arriving at Xi’an North, at night' },
+      { src: '/viajes/china-arrozales.webp', w: 1200, h: 900, alt: 'Lucas among rice fields, with karst peaks behind', cap: 'Rice fields and karst peaks' },
+      { src: '/viajes/china-moto.webp', w: 675, h: 1200, alt: 'Two people on a scooter on a rural road in China', cap: 'Scooter through the countryside' },
+      { video: '/viajes/xian.mp4', poster: '/viajes/xian-poster.webp', w: 480, h: 854, alt: 'Video arriving at Xi’an North station at night', cap: 'Arriving at Xi’an North, at night' },
     ],
   },
 }[lang];
 ---
 <Card id="about" lure="mosca" eyebrow={t.caught} title={t.title} closeLabel={t.close}>
   <div class="who">
-    <img src="/lucas.jpg" alt={t.alt} width="88" height="88" loading="lazy" decoding="async" />
+    <img src="/lucas.webp" alt={t.alt} width="88" height="88" loading="lazy" decoding="async" />
     <div>
       <p class="name">Lucas Berrio Cárdenas</p>
       <p class="role">{t.role}</p>

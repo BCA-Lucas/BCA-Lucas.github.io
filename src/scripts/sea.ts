@@ -1,37 +1,12 @@
 import { makeRock } from './pixel';
+import { createWater } from './water';
 
 // Mar pixel art visto desde arriba.
 // Agua: dos capas de cáusticas Voronoi + zonas profundas con dithering Bayer + sombras de nubes.
 // Encima: rocas, peces, muelle, pescador, caña y flotador, todos como sprites dibujados a mano.
 
-const PX = 4; // tamaño de cada "píxel" en pantalla
+let PX = 4; // tamaño de cada "píxel" en pantalla (sube solo si el equipo va justo)
 
-// ── Paleta ────────────────────────────────────────────────────────────────
-const hex = (h: number) => (255 << 24) | ((h & 0xff) << 16) | (h & 0xff00) | (h >> 16);
-// rampa del agua, de lo más profundo a la espuma
-const RAMP = [0x04415a, 0x05607a, 0x067a8f, 0x048d9f, 0x11aec1, 0x5fd3df, 0xd4f9ff, 0xffffff].map(hex);
-const BASE = 4; // agua normal (#11aec1, el color de la referencia)
-const FOAM = 6;
-const GLINT = 7;
-
-// Matriz Bayer 4×4 para degradados tramados
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
-const bayer = (x: number, y: number) => BAYER[(y & 3) * 4 + (x & 3)];
-
-// ── Ruido ─────────────────────────────────────────────────────────────────
-const N = 64;
-const grid = new Float32Array(N * N);
-for (let i = 0; i < grid.length; i++) grid[i] = Math.random();
-const smooth = (t: number) => t * t * (3 - 2 * t);
-function noise(x: number, y: number) {
-  const xi = Math.floor(x), yi = Math.floor(y);
-  const xf = smooth(x - xi), yf = smooth(y - yi);
-  const x0 = ((xi % N) + N) % N, y0 = ((yi % N) + N) % N;
-  const x1 = (x0 + 1) % N, y1 = (y0 + 1) % N;
-  const a = grid[y0 * N + x0], b = grid[y0 * N + x1];
-  const c = grid[y1 * N + x0], d = grid[y1 * N + x1];
-  return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf;
-}
 const hash = (x: number, y: number, s: number) => {
   let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -315,6 +290,11 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   };
   type Dock = { c: HTMLCanvasElement; sh: Sprite; x: number; y: number; posts: [number, number][]; platTop: number; cx: number };
   let dockCache: Dock | null = null; // antes de resize(), que lo invalida
+  // Agua: se calcula en un Web Worker; el hilo principal solo copia el resultado y dibuja los sprites.
+  const waterSeed = Math.floor(Math.random() * 1e9);
+  const localWater = createWater(waterSeed); // respaldo y primer fotograma inmediato
+  let worker: Worker | null = null;
+  let spare: ArrayBuffer | null = null, waterBusy = false;
   let lure: LureId = 'mosca'; // el primero de la caja
   let nextLure: LureId = 'mosca';
   let now = 0;
@@ -413,6 +393,10 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     phase = 'idle';
     img = ctx.createImageData(W, H);
     buf = new Uint32Array(img.data.buffer);
+    localWater.resize(W, H);
+    localWater.render(performance.now() / 1000, buf); // primer fotograma sin esperar al worker
+    spare = new ArrayBuffer(W * H * 4);
+    worker?.postMessage({ type: 'resize', W, H });
     fish = Array.from({ length: 5 }, (_, i) => ({
       x: W * (0.15 + 0.7 * Math.random()), y: H * (0.1 + 0.55 * Math.random()),
       a: Math.random() * 6.283, v: 3 + Math.random() * 3, turn: i, mode: 'wander' as const, until: 0, tail: Math.random() * 6,
@@ -420,79 +404,20 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   }
   resize();
   addEventListener('resize', resize);
-
-  // Puntos de Voronoi precalculados por fotograma (una capa = un array de puntos por celda)
-  function layer(cell: number, speed: number, seed: number, t: number, drift: number) {
-    const gw = Math.ceil(W / cell) + 4, gh = Math.ceil(H / cell) + 6;
-    const pts = new Float32Array(gw * gh * 2);
-    const oy = Math.floor((t * drift) / cell);
-    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
-      const cx = i - 2, cy = j - 2 - oy;
-      const h1 = hash(cx, cy, seed), h2 = hash(cx, cy, seed + 1), h3 = hash(cx, cy, seed + 2);
-      const k = (j * gw + i) * 2;
-      pts[k] = (cx + 0.5 + 0.34 * Math.sin(t * speed * (0.6 + h3 * 0.6) + h1 * 6.283)) * cell;
-      pts[k + 1] = (cy + 0.5 + 0.34 * Math.cos(t * speed * (0.6 + h1 * 0.6) + h2 * 6.283)) * cell + t * drift;
-    }
-    return { cell, gw, gh, pts, oy, t, drift };
-  }
-  type Layer = ReturnType<typeof layer>;
-  function edge(L: Layer, x: number, y: number) {
-    const gx = Math.floor(x / L.cell) + 2;
-    const gy = Math.floor((y - L.t * L.drift) / L.cell) + 2 + L.oy;
-    let f1 = 1e9, f2 = 1e9;
-    for (let j = gy - 1; j <= gy + 1; j++) {
-      if (j < 0 || j >= L.gh) continue;
-      for (let i = gx - 1; i <= gx + 1; i++) {
-        if (i < 0 || i >= L.gw) continue;
-        const k = (j * L.gw + i) * 2;
-        const dx = x - L.pts[k], dy = y - L.pts[k + 1];
-        const d = dx * dx + dy * dy;
-        if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
-      }
-    }
-    return Math.sqrt(f2) - Math.sqrt(f1);
-  }
-
-  function water(t: number) {
-    const top = layer(34, 1, 11, t, 1.2);
-    const deep = layer(52, 0.5, 31, t, 0.5);
-    const tick = Math.floor(t * 3);
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) {
-        const bz = bayer(x, y);
-        // profundidad: manchas lentas, con bordes tramados
-        const dn = noise(x * 0.018 + 3, y * 0.018 + t * 0.02) - 0.18 * (1 - y / H);
-        let idx = BASE;
-        if (dn < 0.42 + (bz - 0.5) * 0.06) idx = 3;
-        if (dn < 0.32 + (bz - 0.5) * 0.06) idx = 2;
-        if (dn < 0.22 + (bz - 0.5) * 0.06) idx = 1;
-
-        // cáusticas profundas: líneas tenues y lentas
-        const wx = x + (noise(x * 0.05, y * 0.05 + t * 0.2) - 0.5) * 8;
-        const wy = y + (noise(x * 0.05 + 17, y * 0.05 - t * 0.2) - 0.5) * 8;
-        if (edge(deep, wx, wy) < 1.1 && idx < 5) idx += 1;
-
-        // capa superior: red de espuma con grosor irregular y sombra
-        const e = edge(top, wx, wy);
-        const fw = 1.1 + noise(x * 0.07 + 40, y * 0.07 + t * 0.2) * 2.6;
-        if (e < fw - 1.1) idx = hash(x, y, tick) < 0.03 ? GLINT : FOAM;
-        else if (e < fw) idx = bz < 0.5 ? FOAM : 5; // borde suave tramado
-        else if (e < fw + 1.4) { if (hash(x, y, tick) < 0.18) idx = FOAM; }
-        else {
-          const s = edge(top, wx - 1, wy - 3);
-          if (s < fw - 0.6) idx -= 1;
-          else if (s < fw + 0.8 && bz < 0.45) idx -= 1;
-        }
-
-        // sombras de nubes que pasan, con borde tramado
-        if (idx < FOAM) {
-          const cl = noise(x * 0.012 - t * 0.12, y * 0.012 + t * 0.05);
-          if (cl > 0.68 + (bz - 0.5) * 0.08) idx -= 1;
-        }
-        if (idx < 0) idx = 0;
-        buf[y * W + x] = RAMP[idx];
-      }
-    }
+  if (!reduced && typeof Worker !== 'undefined') {
+    try {
+      worker = new Worker(new URL('./water.worker.ts', import.meta.url), { type: 'module' });
+      worker.postMessage({ type: 'init', seed: waterSeed, W, H });
+      worker.onmessage = (e) => {
+        const { buf: b, cost, W: w, H: h } = e.data;
+        waterBusy = false;
+        if (w !== W || h !== H) return; // llegó tarde, de antes de un resize
+        new Uint8ClampedArray(img.data.buffer).set(new Uint8ClampedArray(b));
+        spare = b;
+        adapt(cost);
+      };
+      worker.onerror = () => { worker = null; }; // si falla, sigue en el hilo principal
+    } catch { worker = null; }
   }
 
   // ── dibujo de elementos ──
@@ -969,20 +894,43 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     }
   }
 
-  let last = 0;
+  let last = 0, lastWater = 0, tickN = 0, waterCost = 0;
+  // calidad adaptativa: si el agua tarda demasiado, píxeles más grandes (hasta 5 px)
+  function adapt(cost: number) {
+    waterCost = waterCost * 0.9 + cost * 0.1;
+    // en el worker sobra margen (10 fps = 100 ms); en el hilo principal hay que ser más estricto
+    if (++tickN > 30 && waterCost > (worker ? 90 : 35) && PX < 5) { PX++; waterCost = 0; tickN = 0; resize(); }
+  }
   function frame(ms: number) {
     const t = reduced ? 0 : ms / 1000;
     now = ms / 1000;
-    if (reduced || ms - last > 1000 / 24) { // 24 fps: estética de juego antiguo y poco consumo
+    // con una ficha abierta el mar queda desenfocado detrás: no hace falta animarlo
+    const paused = !reduced && (document.hidden || document.querySelector('dialog[open]') !== null);
+    if (!paused && (reduced || ms - last > 1000 / 24)) { // 24 fps: estética de juego antiguo y poco consumo
       const dt = Math.min(0.1, (ms - last) / 1000);
       last = ms;
-      water(t);
+      // el agua se mueve despacio: se recalcula a 10 fps y se reutiliza entre medias
+      if (reduced) localWater.render(t, buf);
+      else if (ms - lastWater > 100) {
+        lastWater = ms;
+        if (worker) {
+          if (!waterBusy && spare) {
+            waterBusy = true;
+            worker.postMessage({ type: 'frame', t, buf: spare, W, H }, [spare]);
+            spare = null;
+          }
+        } else {
+          const t0 = performance.now();
+          localWater.render(t, buf);
+          adapt(performance.now() - t0);
+        }
+      }
       ctx.putImageData(img, 0, 0);
       drawFish(reduced ? 0 : dt, t);
       drawRocks(t);
       dock(t);
       if (!reduced) drawGull(dt);
-    }
+    } else if (paused) last = ms;
     if (!reduced) requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
