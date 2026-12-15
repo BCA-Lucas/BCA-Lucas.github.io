@@ -115,6 +115,65 @@ const BOBBER = sprite([
   '.oo.',
 ], { o: OUT, r: '#e5484d', R: '#ff8a7a', w: '#f5f1e8' });
 
+// ── Señuelos ──────────────────────────────────────────────────────────────
+const HOOK = '#c0c6cc';
+export const LURES = {
+  boya: BOBBER,
+  mosca: sprite([
+    '.f...f.',
+    'ffo.off',
+    '.foboF.',
+    '..obo..',
+    '.Fobof.',
+    '..obo..',
+    '...h...',
+    '.h.h...',
+    '..hh...',
+  ], { f: '#ffd166', F: '#e5484d', o: OUT, b: '#2b2b2b', h: HOOK }),
+  cucharilla: sprite([
+    '..h..',
+    '.oho.',
+    'oyYyo',
+    'oyYyo',
+    'oyyYo',
+    'odyyo',
+    '.odo.',
+    '..h..',
+    '.hh..',
+  ], { o: OUT, y: '#e8b33a', Y: '#fff1a8', d: '#a8761f', h: HOOK }),
+  gusano: sprite([
+    '.oo......',
+    'oPpo.....',
+    'opPpo....',
+    '.oppo.oo.',
+    '..opPopPo',
+    '...oppPpo',
+    '....oooh.',
+    '.......h.',
+    '......hh.',
+  ], { o: '#5a1f33', p: '#e77fa0', P: '#ffb3c8', h: HOOK }),
+  pez: sprite([
+    '..oooooo...',
+    '.oGgggggo.o',
+    'owkGgggggoo',
+    'oGGgggggggo',
+    '.oyyyyyyo.o',
+    '..oooooo...',
+    '...h..h....',
+    '..hh.hh....',
+  ], { o: OUT, G: '#2f8f4e', g: '#58c271', y: '#f2e6a0', w: '#ffffff', k: '#111111', h: HOOK }),
+} satisfies Record<string, Sprite>;
+export type LureId = keyof typeof LURES;
+
+/** Dibuja un señuelo en un canvas de la interfaz (se escala con CSS pixelado). */
+export function paintLure(target: HTMLCanvasElement, id: LureId) {
+  const s = LURES[id];
+  target.width = 11; target.height = 11; // caja común para que todos los iconos alineen
+  const g = target.getContext('2d')!;
+  g.clearRect(0, 0, 11, 11);
+  g.drawImage(s.c, Math.floor((11 - s.w) / 2), Math.floor((11 - s.h) / 2));
+}
+
 const FISH = sprite([
   '..xxxx....',
   '.xxxxxxx.x',
@@ -125,6 +184,8 @@ const FISH = sprite([
 
 // ── Escena ────────────────────────────────────────────────────────────────
 export function startSea(canvas: HTMLCanvasElement) {
+  let lure: LureId = 'boya';
+  let swap = -1; // momento del cambio, para el pequeño chapoteo
   const ctx = canvas.getContext('2d')!;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let W = 0, H = 0, img: ImageData, buf: Uint32Array;
@@ -340,8 +401,16 @@ export function startSea(canvas: HTMLCanvasElement) {
       const p = (t * 0.6 + k * 0.5) % 1;
       ring(bx + 2, by + 3, 3 + p * 7, 2 + p * 4, 0.85 * (1 - p));
     }
-    blit(shadow(BOBBER), bx + 1, by + 1);
-    blit(BOBBER, bx, by);
+    const L = LURES[lure];
+    const lx = bx + 2 - Math.floor(L.w / 2), ly = by + 1 - Math.floor(L.h / 3);
+    blit(shadow(L), lx + 1, ly + 1);
+    blit(L, lx, ly);
+    // chapoteo al cambiar de señuelo
+    if (swap >= 0 && t - swap < 0.6) {
+      const p = (t - swap) / 0.6;
+      ring(bx + 2, by + 3, 2 + p * 10, 1 + p * 6, 1 - p);
+      ring(bx + 2, by + 3, 1 + p * 6, 1 + p * 4, 1 - p);
+    }
   }
 
   // línea pixelada (Bresenham)
@@ -375,4 +444,12 @@ export function startSea(canvas: HTMLCanvasElement) {
     if (!reduced) requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+
+  return {
+    setLure(id: LureId) {
+      lure = id;
+      swap = reduced ? -1 : performance.now() / 1000;
+      if (reduced) frame(0);
+    },
+  };
 }

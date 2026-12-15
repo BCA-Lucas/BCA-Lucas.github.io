@@ -6,6 +6,7 @@ Mi web personal: un mar en pixel art visto desde arriba en el que se pescan mis 
 
 - Agua procedural en un `<canvas>` a baja resolución: dos capas de cáusticas Voronoi, zonas profundas con dithering Bayer y sombras de nubes, sobre una rampa de 8 tonos.
 - Sprites dibujados a mano en código (pescador, muelle, rocas, flotador, peces), con contorno, sombreado y sombra proyectada.
+- Menú de señuelos (boya, mosca, cucharilla, gusano, pez artificial): cada uno atrae un tipo de pez/sección; accesible con teclado (flechas, Inicio/Fin, Esc).
 - [Astro](https://astro.build), bilingüe (ES/EN) con rutas `/` y `/en/`.
 - Respeta `prefers-reduced-motion`.
 - Despliegue automático a GitHub Pages con GitHub Actions.
