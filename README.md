@@ -5,7 +5,9 @@ Mi web personal: un mar en pixel art visto desde arriba en el que se pescan mis 
 **→ [bca-lucas.github.io](https://bca-lucas.github.io)** · [English](https://bca-lucas.github.io/en/)
 
 - Agua procedural en un `<canvas>` a baja resolución: dos capas de cáusticas Voronoi, zonas profundas con dithering Bayer y sombras de nubes, sobre una rampa de 8 tonos.
-- Sprites dibujados a mano en código (pescador, muelle, rocas, flotador, peces), con contorno, sombreado y sombra proyectada.
+- Sprites dibujados a mano en código (pescador, muelle, flotador, peces), con contorno, sombreado y sombra proyectada.
+- Rocas procedurales (`src/scripts/pixel.ts`): forma por armónicos, iluminación cuantizada con dithering, musgo y grietas; número, tamaño y posición cambian en cada visita.
+- Iconos de señuelo en alta definición (28×28) para el menú, generados con el mismo motor de pixel art procedural.
 - Caja de señuelos (boya, mosca, cucharilla, gusano, pez artificial): cada uno atrae un tipo de pez/sección; accesible con teclado (flechas, Inicio/Fin, Esc).
 - Lanzamiento animado: recoger, caña atrás, latigazo, vuelo en arco con sombra y chapoteo con gotas. Clic en el agua para lanzar a ese punto.
 - La boya trae el contacto: tras caer, pica (se hunde a tirones) y abre un `<dialog>` accesible con email (ofuscado en el HTML, botón de copiar), LinkedIn, GitHub y HackerOne.

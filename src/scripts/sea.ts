@@ -1,3 +1,5 @@
+import { makeRock } from './pixel';
+
 // Mar pixel art visto desde arriba.
 // Agua: dos capas de cáusticas Voronoi + zonas profundas con dithering Bayer + sombras de nubes.
 // Encima: rocas, peces, muelle, pescador, caña y flotador, todos como sprites dibujados a mano.
@@ -84,28 +86,6 @@ const FISHER = sprite([
   o: OUT, h: '#e8c170', H: '#c99a4a', l: '#f6dc9b', b: '#b5453a',
   s: '#3d6fb6', S: '#2a4f8a', w: '#6f98d6', k: '#f0b98d', p: '#4a4a63', P: '#34344a',
 });
-
-const ROCK = sprite([
-  '....ooooo.....',
-  '..oommmLLoo...',
-  '.ommmmLLLllo..',
-  'omgmmLLlllllo.',
-  'omggLLllllllo.',
-  'oggrrlllllrro.',
-  'ogrrrrlrrrrro.',
-  '.odrrrrrrrrdo.',
-  '..oddddddddo..',
-  '...oooooooo...',
-], { o: '#20302f', m: '#4f8a4a', g: '#3c6e3d', L: '#9aa7a0', l: '#7e8c86', r: '#626f6b', d: '#465250' });
-
-const ROCK_S = sprite([
-  '..oooo..',
-  '.omLLlo.',
-  'omgllllo',
-  'ogrrlrro',
-  '.odrrdo.',
-  '..oooo..',
-], { o: '#20302f', m: '#4f8a4a', g: '#3c6e3d', L: '#9aa7a0', l: '#7e8c86', r: '#626f6b', d: '#465250' });
 
 const BOBBER = sprite([
   '.oo.',
@@ -374,11 +354,39 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   const fishShade = silhouette(FISH, 'rgba(3,60,76,0.55)');
   const pikeShade = silhouette(PIKE, 'rgba(2,40,52,0.8)');
 
-  type Rock = { fx: number; fy: number; s: Sprite };
-  const rocks: Rock[] = [
-    { fx: 0.12, fy: 0.42, s: ROCK }, { fx: 0.16, fy: 0.5, s: ROCK_S },
-    { fx: 0.86, fy: 0.66, s: ROCK }, { fx: 0.74, fy: 0.16, s: ROCK_S },
-  ];
+  // Rocas procedurales: forma, tamaño y sitio cambian en cada visita
+  type Rock = { x: number; y: number; r: number; s: Sprite; sh: Sprite };
+  let rocks: Rock[] = [];
+  const rockSeed = Math.floor(Math.random() * 1e6);
+  function placeRocks() {
+    rocks = [];
+    const free = (x: number, y: number, r: number) =>
+      x > r + 4 && x < W - r - 4 && y > 14 + r && y < H - r - 4 &&
+      !(x < 95 && y < 48) && // caja de señuelos
+      !(Math.abs(x - W / 2) < 50 + r && y > H - 110) && // muelle
+      !(Math.abs(x - W / 2) < 70 && y < 14 + r) && // aviso de arriba
+      rocks.every((o) => Math.hypot(o.x - x, o.y - y) > o.r + r + 6);
+    const add = (x: number, y: number, r: number, k: number) => {
+      const s = makeRock(rockSeed + k, r);
+      rocks.push({ x, y, r, s, sh: silhouette(s, 'rgba(3,70,84,0.55)') });
+    };
+    const groups = Math.max(3, Math.min(7, Math.round((W * H) / 9000)));
+    let k = 0, placed = 0;
+    for (let tries = 0; tries < 400 && placed < groups; tries++) {
+      const r = 4 + hash(tries, 1, rockSeed) * 5;
+      const x = hash(tries, 2, rockSeed) * W, y = hash(tries, 3, rockSeed) * H;
+      if (!free(x, y, r)) continue;
+      add(x, y, r, k++);
+      placed++;
+      // a veces, una o dos piedras pequeñas al lado
+      const sat = Math.floor(hash(tries, 4, rockSeed) * 3);
+      for (let j = 0; j < sat; j++) {
+        const a = hash(tries, 5 + j, rockSeed) * 6.283, rr = 1.8 + hash(tries, 8 + j, rockSeed) * 2;
+        const sx = x + Math.cos(a) * (r + rr + 2.5), sy = y + Math.sin(a) * (r + rr + 2.5) * 0.8;
+        if (free(sx, sy, rr)) add(sx, sy, rr, k++);
+      }
+    }
+  }
 
   type Fish = { x: number; y: number; a: number; v: number; turn: number };
   let fish: Fish[] = [];
@@ -391,6 +399,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     ctx.imageSmoothingEnabled = false;
     spot = null;
     dockCache = null;
+    placeRocks();
     phase = 'idle';
     img = ctx.createImageData(W, H);
     buf = new Uint32Array(img.data.buffer);
@@ -496,12 +505,11 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
 
   function drawRocks(t: number) {
     for (const r of rocks) {
-      const x = Math.round(W * r.fx), y = Math.round(H * r.fy);
-      const cx = x + r.s.w / 2, cy = y + r.s.h / 2 + 1;
-      const p = (t * 0.8) % 1;
-      ring(cx, cy, r.s.w / 2 + 2 + p * 4, r.s.h / 2 + 2 + p * 3, 0.8 * (1 - p));
-      ring(cx, cy, r.s.w / 2 + 1, r.s.h / 2 + 1, 0.9);
-      blit(shadow(r.s), x + 2, y + 2);
+      const x = Math.round(r.x - r.s.w / 2), y = Math.round(r.y - r.s.h / 2);
+      const p = (t * 0.8 + r.x * 0.01) % 1;
+      ring(r.x, r.y + 1, r.s.w / 2 + 1 + p * 4, r.s.h / 2 + p * 3, 0.8 * (1 - p));
+      ring(r.x, r.y + 1, r.s.w / 2, r.s.h / 2 - 0.5, 0.9);
+      blit(r.sh, x + 2, y + 2);
       blit(r.s, x, y);
     }
   }

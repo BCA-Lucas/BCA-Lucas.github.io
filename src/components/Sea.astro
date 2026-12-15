@@ -63,12 +63,13 @@ import Stack from './Stack.astro';
 <Stack lang={lang} />
 
 <script>
-  import { startSea, paintLure, type LureId } from '../scripts/sea';
+  import { startSea, type LureId } from '../scripts/sea';
+  import { paintLureHD } from '../scripts/pixel';
 
   const sea = startSea(document.getElementById('sea') as HTMLCanvasElement, {
     onCatch: (lure, item) => window.dispatchEvent(new CustomEvent('lure:catch', { detail: { lure, item } })),
   });
-  document.querySelectorAll<HTMLCanvasElement>('canvas[data-lure]').forEach((c) => paintLure(c, c.dataset.lure as LureId));
+  document.querySelectorAll<HTMLCanvasElement>('canvas[data-lure]').forEach((c) => paintLureHD(c, c.dataset.lure!));
 
   window.addEventListener('lure:recast', () => sea.setLure('cucharilla'));
 
@@ -92,7 +93,7 @@ import Stack from './Stack.astro';
   const choose = (item: HTMLButtonElement) => {
     items.forEach((i) => i.setAttribute('aria-checked', String(i === item)));
     const id = item.dataset.id as LureId;
-    paintLure(btnIcon, id);
+    paintLureHD(btnIcon, id);
     btnName.textContent = item.dataset.name!;
     sea.setLure(id);
     close();
@@ -146,7 +147,7 @@ import Stack from './Stack.astro';
   .caret { font-size: 16px; transition: transform 0.15s steps(2); }
   .lure-btn[aria-expanded='true'] .caret { transform: rotate(180deg); }
 
-  .lure-btn .icon { width: 55px; height: 55px; }
+  .lure-btn .icon { width: 56px; height: 56px; }
   .icon { image-rendering: pixelated; flex: none; }
 
   #lure-panel {
@@ -164,7 +165,7 @@ import Stack from './Stack.astro';
     width: 100%; display: flex; align-items: center; gap: 16px; padding: 10px 14px; font: inherit; color: inherit;
     background: #ead5ab; border: 0; box-shadow: inset 0 -3px 0 #d6bb88; cursor: pointer; text-align: left;
   }
-  #lure-menu button .icon { width: 77px; height: 77px; background: #f7ead0; box-shadow: inset 3px 3px 0 #d6bb88; }
+  #lure-menu button .icon { width: 84px; height: 84px; background: #f7ead0; box-shadow: inset 3px 3px 0 #d6bb88; }
   #lure-menu button:hover, #lure-menu button:focus-visible { background: #e2c690; }
   #lure-menu button[aria-checked='true'] { background: #3a2416; color: #f3e2bf; box-shadow: none; }
   #lure-menu button[aria-checked='true'] .icon { background: #5a3a22; box-shadow: inset 3px 3px 0 #2e1c10; }
@@ -174,7 +175,7 @@ import Stack from './Stack.astro';
 
   @media (max-width: 600px) {
     .lure-btn { min-width: 0; }
-    #lure-menu button .icon { width: 55px; height: 55px; }
+    #lure-menu button .icon { width: 56px; height: 56px; }
     #lure-menu b { font-size: 16px; }
   }
 
