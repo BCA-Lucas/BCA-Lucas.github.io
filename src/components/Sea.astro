@@ -22,6 +22,7 @@ const lures = [
   { id: 'gusano', es: ['Gusano', 'Seguridad (caza bugs)'], en: ['Worm', 'Security (eats bugs)'] },
   { id: 'pez', es: ['Pez artificial', 'Stack'], en: ['Crankbait', 'Stack'] },
 ].map((l) => ({ id: l.id, name: l[lang][0], catch: l[lang][1] }));
+import Contact from './Contact.astro';
 ---
 <canvas id="sea" aria-hidden="true"></canvas>
 <header>
@@ -51,11 +52,14 @@ const lures = [
   <a class="lang" href={t.href} hreflang={lang === 'es' ? 'en' : 'es'} aria-label={t.label}>{t.switch}</a>
 </header>
 <p class="hint">{t.hint}</p>
+<Contact lang={lang} />
 
 <script>
   import { startSea, paintLure, type LureId } from '../scripts/sea';
 
-  const sea = startSea(document.getElementById('sea') as HTMLCanvasElement);
+  const sea = startSea(document.getElementById('sea') as HTMLCanvasElement, {
+    onCatch: (lure) => window.dispatchEvent(new CustomEvent('lure:catch', { detail: lure })),
+  });
   document.querySelectorAll<HTMLCanvasElement>('canvas[data-lure]').forEach((c) => paintLure(c, c.dataset.lure as LureId));
 
   const btn = document.querySelector<HTMLButtonElement>('.lure-btn')!;

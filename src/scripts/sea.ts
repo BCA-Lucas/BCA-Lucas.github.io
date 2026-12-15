@@ -183,12 +183,12 @@ const FISH = sprite([
 ], { x: '#000' });
 
 // ── Escena ────────────────────────────────────────────────────────────────
-export function startSea(canvas: HTMLCanvasElement) {
+export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: LureId) => void } = {}) {
   let lure: LureId = 'boya';
   let nextLure: LureId = 'boya';
   let now = 0;
   // Lanzamiento: idle → reel (recoger) → windup (caña atrás) → flight (vuelo) → land (chapoteo) → idle
-  type Phase = 'idle' | 'reel' | 'windup' | 'flight' | 'land';
+  type Phase = 'idle' | 'reel' | 'windup' | 'flight' | 'land' | 'bite';
   let phase: Phase = 'idle', phaseAt = 0;
   type Pt = { x: number; y: number };
   let spot: Pt | null = null; // dónde flota el señuelo
@@ -203,6 +203,7 @@ export function startSea(canvas: HTMLCanvasElement) {
   const go = (ph: Phase) => { phase = ph; phaseAt = now; };
   const ease = (p: number) => 1 - (1 - p) * (1 - p);
   const ROD = 36;
+  const BITE_WAIT = 1.3; // segundos hasta que pica
   const ctx = canvas.getContext('2d')!;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let W = 0, H = 0, img: ImageData, buf: Uint32Array;
@@ -421,7 +422,8 @@ export function startSea(canvas: HTMLCanvasElement) {
         }),
       };
       go('land');
-    } else if (phase === 'land' && el >= 0.5) go('idle');
+    } else if (phase === 'land' && el >= 0.5) go(lure === 'boya' ? 'bite' : 'idle');
+    else if (phase === 'bite' && el >= BITE_WAIT + 0.9) { go('idle'); opts.onCatch?.(lure); }
     const pe = now - phaseAt;
 
     // ángulo de la caña: 0 = tumbada hacia delante, π/2 = vertical, >π/2 = por detrás de la cabeza
@@ -450,9 +452,15 @@ export function startSea(canvas: HTMLCanvasElement) {
     // posición del señuelo según la fase
     const L = LURES[lure];
     let lx = spot.x, ly = spot.y, lz = 0; // lz = altura sobre el agua
-    if (phase === 'idle' || phase === 'land') {
+    let dip = 0; // cuánto se hunde la boya cuando pica
+    if (phase === 'idle' || phase === 'land' || phase === 'bite') {
       lx += Math.sin(now * 0.7) * 1.2;
       ly += Math.sin(now * 1.6) * 1;
+      if (phase === 'bite' && pe > BITE_WAIT) {
+        const q = (pe - BITE_WAIT) / 0.9; // dos tirones
+        dip = Math.max(0, Math.sin(q * Math.PI * 2)) * 3;
+        lx += Math.sin(q * 40) * 0.8;
+      }
     } else if (phase === 'reel') {
       const p = Math.min(1, pe / 0.45);
       const q = p * p;
@@ -471,8 +479,13 @@ export function startSea(canvas: HTMLCanvasElement) {
       lz = Math.sin(Math.PI * p) * (12 + d * 0.18) + (1 - p) * lift * 0.6;
     }
 
+    // tirones del pez: anillos fuertes
+    if (dip > 0.5) {
+      ring(lx + 2, ly + 3, 3 + dip * 2.5, 2 + dip * 1.5, 1);
+      ring(lx + 2, ly + 3, 5 + dip * 3.5, 3 + dip * 2, 0.6);
+    }
     // ondas del señuelo flotando
-    if (phase === 'idle') {
+    if (phase === 'idle' || phase === 'bite') {
       for (let k = 0; k < 2; k++) {
         const p = (now * 0.6 + k * 0.5) % 1;
         ring(lx + 2, ly + 3, 3 + p * 7, 2 + p * 4, 0.85 * (1 - p));
@@ -508,7 +521,11 @@ export function startSea(canvas: HTMLCanvasElement) {
     // señuelo y su sombra (la sombra se queda en el agua, el señuelo sube)
     const ox = Math.floor(L.w / 2), oy = Math.floor(L.h / 3);
     blit(shadow(L), lx + 2 - ox + 1 + lz * 0.15, ly + 1 - oy + 1 + lz * 0.15);
-    blit(L, lx + 2 - ox, ly + 1 - oy - lz * 0.6);
+    if (dip > 0) {
+      // solo se ve la parte de arriba: el resto está bajo el agua
+      const vis = Math.max(1, L.h - Math.round(dip));
+      ctx.drawImage(L.c, 0, 0, L.w, vis, Math.round(lx + 2 - ox), Math.round(ly + 1 - oy + dip), L.w, vis);
+    } else blit(L, lx + 2 - ox, ly + 1 - oy - lz * 0.6);
   }
 
   // línea pixelada (Bresenham)
@@ -559,14 +576,14 @@ export function startSea(canvas: HTMLCanvasElement) {
   }
 
   canvas.addEventListener('click', (e) => {
-    if (phase !== 'idle') return;
+    if (phase !== 'idle' && phase !== 'bite') return;
     cast(e.clientX / PX, e.clientY / PX);
   });
 
   return {
     setLure(id: LureId) {
       nextLure = id;
-      if (phase === 'idle' && spot) cast(spot.x, spot.y);
+      if ((phase === 'idle' || phase === 'bite') && spot) cast(spot.x, spot.y);
       else lure = id;
     },
   };

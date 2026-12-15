@@ -1,0 +1,130 @@
+---
+interface Props { lang: 'es' | 'en' }
+const { lang } = Astro.props;
+
+const t = {
+  es: {
+    caught: 'Has pescado la boya',
+    title: 'Contacto',
+    lead: 'Lo coherente ahora es escribirme. Contesto antes que la mayoría de los formularios de empleo.',
+    email: 'Email', copy: 'Copiar', copied: 'Copiado',
+    where: 'Dónde', whereValue: 'España · Abierto a prácticas y remoto',
+    close: 'Cerrar',
+  },
+  en: {
+    caught: 'You caught the bobber',
+    title: 'Contact',
+    lead: 'The logical next step is to write to me. I reply faster than most job application forms.',
+    email: 'Email', copy: 'Copy', copied: 'Copied',
+    where: 'Where', whereValue: 'Spain · Open to internships and remote work',
+    close: 'Close',
+  },
+}[lang];
+
+const links = [
+  { label: 'LinkedIn', href: 'https://www.linkedin.com/in/lucas-berrio-cardenas-869930453/', text: 'lucas-berrio-cardenas' },
+  { label: 'GitHub', href: 'https://github.com/BCA-Lucas', text: 'BCA-Lucas' },
+  { label: 'HackerOne', href: 'https://hackerone.com/lucasbe?type=user', text: 'lucasbe' },
+];
+---
+<dialog id="contact" aria-labelledby="contact-title">
+  <div class="card">
+    <button class="x" type="button" data-close aria-label={t.close}>×</button>
+    <p class="eyebrow">{t.caught}</p>
+    <h2 id="contact-title">{t.title}</h2>
+    <p class="lead">{t.lead}</p>
+
+    <dl>
+      <div class="row">
+        <dt>{t.email}</dt>
+        <dd class="email">
+          <!-- el email se monta en el navegador para que los bots de spam no lo lean del HTML -->
+          <a class="mail" data-u="berriocardenaslucas" data-d="gmail.com" href="#">…</a>
+          <button class="copy" type="button" data-copied={t.copied}>{t.copy}</button>
+        </dd>
+      </div>
+      {links.map((l) => (
+        <div class="row">
+          <dt>{l.label}</dt>
+          <dd><a href={l.href} target="_blank" rel="noopener noreferrer">{l.text} <span aria-hidden="true">↗</span></a></dd>
+        </div>
+      ))}
+      <div class="row">
+        <dt>{t.where}</dt>
+        <dd>{t.whereValue}</dd>
+      </div>
+    </dl>
+  </div>
+</dialog>
+
+<script>
+  const dlg = document.getElementById('contact') as HTMLDialogElement;
+  const mail = dlg.querySelector<HTMLAnchorElement>('.mail')!;
+  const addr = `${mail.dataset.u}@${mail.dataset.d}`;
+  mail.href = `mailto:${addr}`;
+  mail.textContent = addr;
+
+  const copy = dlg.querySelector<HTMLButtonElement>('.copy')!;
+  const copyLabel = copy.textContent;
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(addr);
+      copy.textContent = copy.dataset.copied!;
+      setTimeout(() => (copy.textContent = copyLabel), 1600);
+    } catch { /* sin permiso de portapapeles: queda el enlace mailto */ }
+  });
+
+  dlg.querySelector('[data-close]')!.addEventListener('click', () => dlg.close());
+  // clic fuera de la tarjeta (en el fondo) cierra
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+
+  window.addEventListener('lure:catch', (e) => {
+    if ((e as CustomEvent).detail === 'boya' && !dlg.open) dlg.showModal();
+  });
+</script>
+
+<style>
+  dialog {
+    margin: auto; padding: 0; border: 0; background: transparent; max-width: min(480px, calc(100vw - 32px)); width: 100%;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #1d1410;
+  }
+  dialog::backdrop { background: rgba(2, 40, 50, 0.55); backdrop-filter: blur(2px); }
+  dialog[open] { animation: pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+  @keyframes pop { from { transform: translateY(12px) scale(0.96); opacity: 0; } }
+
+  .card {
+    position: relative; background: #fffaf0; border-radius: 14px; padding: 28px 28px 22px;
+    box-shadow: 0 24px 60px rgba(0, 30, 40, 0.35), 0 0 0 1px rgba(58, 36, 22, 0.08);
+  }
+  .x {
+    position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 50%;
+    border: 0; background: transparent; font-size: 24px; line-height: 1; color: #6b5a4c; cursor: pointer;
+  }
+  .x:hover { background: #f1e6d2; }
+  .eyebrow { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #048d9f; }
+  h2 { margin: 6px 0 8px; font-size: 28px; line-height: 1.15; letter-spacing: -0.01em; }
+  .lead { margin: 0 0 20px; font-size: 15px; line-height: 1.5; color: #5b4c40; }
+
+  dl { margin: 0; display: grid; gap: 2px; }
+  .row {
+    display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 12px;
+    padding: 11px 0; border-top: 1px solid #efe3cf;
+  }
+  dt { font-size: 13px; color: #8a7666; }
+  dd { margin: 0; font-size: 15px; min-width: 0; }
+  dd a { color: #03606d; text-decoration: none; font-weight: 500; overflow-wrap: anywhere; }
+  dd a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .email { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .copy {
+    font: inherit; font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px; cursor: pointer;
+    border: 1px solid #cfe9ec; background: #e9f7f8; color: #03606d;
+  }
+  .copy:hover { background: #d6f0f2; }
+  .x:focus-visible, .copy:focus-visible, dd a:focus-visible { outline: 3px solid #11aec1; outline-offset: 2px; }
+
+  @media (max-width: 420px) {
+    .card { padding: 24px 20px 18px; }
+    .row { grid-template-columns: 1fr; gap: 2px; }
+  }
+  @media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } }
+</style>
