@@ -185,6 +185,31 @@ const TROUT = sprite([
   '..oooooooooo...',
 ], { o: '#1f2a1c', G: '#4f6b3a', g: '#6f8f4c', d: '#2f3f24', r: '#e0707a', y: '#eef0dc', w: '#ffffff', k: '#111111' });
 
+// El "bug" que saca el gusano
+const CRAB = sprite([
+  '.oo......oo.',
+  'oRRo....oRRo',
+  'oRo......oRo',
+  '.oRo.oo.oRo.',
+  '..oRRRRRRo..',
+  '.oRwRRRRwRo.',
+  'oRRkRRRRkRRo',
+  '.oRRrrrrRRo.',
+  'o.oRRRRRRo.o',
+  '.o.o.oo.o.o.',
+], { o: '#4a1410', R: '#e5602d', r: '#ff9a5c', w: '#ffffff', k: '#111111' });
+
+// Sombra del depredador que embiste al pez artificial (mira a la izquierda)
+const PIKE = sprite([
+  '..........xxxxx.........',
+  '....xxxxxxxxxxxxxxx...xx',
+  '.xxxxxxxxxxxxxxxxxxxxxxx',
+  'xxxxxxxxxxxxxxxxxxxxxxx.',
+  '.xxxxxxxxxxxxxxxxxxxxxxx',
+  '....xxxxxxxxxxxxxxx...xx',
+  '..........xxxxx.........',
+], { x: '#000' });
+
 const FISH = sprite([
   '..xxxx....',
   '.xxxxxxx.x',
@@ -322,6 +347,19 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   const ease = (p: number) => 1 - (1 - p) * (1 - p);
   const ROD = 36;
   const BITE_WAIT = 1.3; // segundos hasta que pica
+  // duración total de la picada de cada señuelo
+  const BITE_LEN: Record<LureId, number> = { boya: BITE_WAIT + 0.9, mosca: BITE_WAIT + 0.9, cucharilla: BITE_WAIT + 1.3, gusano: 2.85, pez: 2.2 };
+  let lastLure: Pt = { x: 0, y: 0 };
+  let struck = false;
+  function makeSplash(x: number, y: number, n = 12, power = 1) {
+    splash = {
+      x, y, at: now,
+      drops: Array.from({ length: n }, (_, k) => {
+        const a = (k / n) * 6.283 + Math.random() * 0.4, v = (10 + Math.random() * 14) * power;
+        return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, z: 0, vz: (18 + Math.random() * 14) * power };
+      }),
+    };
+  }
   const ctx = canvas.getContext('2d')!;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let W = 0, H = 0, img: ImageData, buf: Uint32Array;
@@ -332,6 +370,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     return shadowOf.get(s)!;
   };
   const fishShade = silhouette(FISH, 'rgba(3,60,76,0.55)');
+  const pikeShade = silhouette(PIKE, 'rgba(2,40,52,0.8)');
 
   type Rock = { fx: number; fy: number; s: Sprite };
   const rocks: Rock[] = [
@@ -532,19 +571,15 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     else if (phase === 'windup' && el >= 0.38) { release = { ...lastTip }; go('flight'); }
     else if (phase === 'flight' && el >= flightDur) {
       spot = { ...target };
-      splash = {
-        x: target.x, y: target.y, at: now,
-        drops: Array.from({ length: 12 }, (_, k) => {
-          const a = (k / 12) * 6.283 + Math.random() * 0.4, v = 10 + Math.random() * 14;
-          return { x: target.x, y: target.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, z: 0, vz: 18 + Math.random() * 14 };
-        }),
-      };
+      makeSplash(target.x, target.y);
       go('land');
     } else if (phase === 'land' && el >= 0.5) {
       if (lure === 'cucharilla') item = draw();
-      go(lure === 'boya' || lure === 'mosca' || lure === 'cucharilla' ? 'bite' : 'idle');
+      struck = false;
+      go('bite');
     }
-    else if (phase === 'bite' && el >= BITE_WAIT + (lure === 'cucharilla' ? 1.3 : 0.9)) {
+    else if (phase === 'bite' && el >= BITE_LEN[lure]) {
+      if (lure === 'pez') spot = { ...lastLure }; // el pez artificial se quedó más cerca del muelle
       go('idle');
       opts.onCatch?.(lure, lure === 'cucharilla' ? item! : undefined);
     }
@@ -580,6 +615,18 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     if (phase === 'idle' || phase === 'land' || phase === 'bite') {
       lx += Math.sin(now * 0.7) * 1.2;
       ly += Math.sin(now * 1.6) * 1;
+      if (phase === 'bite' && lure === 'pez') {
+        // se recoge solo hacia el muelle, nadando en zigzag como un crankbait
+        const f = ease(Math.min(1, pe / 1.6)) * 0.45;
+        const ex = hx, ey = hy - 20;
+        let px = -(ey - spot.y), py = ex - spot.x;
+        const pl = Math.hypot(px, py) || 1;
+        const z = pe < 1.6 ? Math.sin(pe * 11) * 2.5 : 0;
+        lx = spot.x + (ex - spot.x) * f + (px / pl) * z;
+        ly = spot.y + (ey - spot.y) * f + (py / pl) * z;
+        if (pe < 1.6 && hash(Math.floor(pe * 12), 2, 8) < 0.7) ring(lx + 2, ly + 3, 2, 1, 0.8); // estela
+      }
+      if (phase === 'bite' && lure === 'gusano' && pe < 0.6) dip = (pe / 0.6) * L.h; // el gusano se hunde
       if (phase === 'bite' && pe > BITE_WAIT && (lure === 'boya' || (lure === 'cucharilla' && pe < BITE_WAIT + 0.45))) {
         const q = (pe - BITE_WAIT) / (lure === 'boya' ? 0.9 : 0.45); // tirones
         dip = Math.max(0, Math.sin(q * Math.PI * 2)) * 3;
@@ -609,7 +656,8 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       ring(lx + 2, ly + 3, 5 + dip * 3.5, 3 + dip * 2, 0.6);
     }
     // ondas del señuelo flotando
-    if (phase === 'idle' || phase === 'bite') {
+    lastLure = { x: lx, y: ly };
+    if (phase === 'idle' || (phase === 'bite' && lure !== 'pez' && lure !== 'gusano')) {
       for (let k = 0; k < 2; k++) {
         const p = (now * 0.6 + k * 0.5) % 1;
         ring(lx + 2, ly + 3, 3 + p * 7, 2 + p * 4, 0.85 * (1 - p));
@@ -642,8 +690,43 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       line(mx, my, sx, sy, 'rgba(3,70,84,0.9)');
     }
 
-    // la trucha salta a por la mosca
     let eaten = false;
+    if (phase === 'bite' && lure === 'gusano') {
+      eaten = pe >= 0.6;
+      // burbujas que suben y revientan
+      if (pe > 0.5 && pe < 2.0) for (let k = 0; k < 3; k++) {
+        const bp = ((pe - 0.5) * 1.4 + k * 0.33) % 1;
+        const bx2 = spot.x + 2 + (k - 1) * 3 + Math.sin(k * 2 + pe * 3) * 1.5, by2 = spot.y + 3 - bp * 4;
+        ring(bx2, by2, 0.6 + bp * 1.6, 0.6 + bp * 1.6, 1 - bp * 0.4);
+      }
+      // tirón
+      if (pe > 1.6 && pe < 2.0) {
+        const r = (pe - 1.6) / 0.4;
+        ring(spot.x + 2, spot.y + 3, 3 + r * 9, 2 + r * 5, 1);
+        ring(spot.x + 2, spot.y + 3, 5 + r * 14, 3 + r * 8, 0.6);
+      }
+    }
+    if (phase === 'bite' && lure === 'pez') {
+      // la sombra de un lucio se acerca por detrás y embiste
+      if (pe > 0.5 && pe < 1.95) {
+        let vx = lx - hx, vy = ly - hy;
+        const vl = Math.hypot(vx, vy) || 1; vx /= vl; vy /= vl;
+        const sx0 = lx + vx * 60 - vy * 22, sy0 = ly + vy * 60 + vx * 22;
+        const q = Math.min(1, (pe - 0.5) / 1.1), e3 = q * q * q;
+        const kx = sx0 + (lx - sx0) * e3, ky = sy0 + (ly - sy0) * e3;
+        const ang = Math.atan2(ly - sy0, lx - sx0) + Math.PI; // el sprite mira a la izquierda
+        ctx.save();
+        ctx.globalAlpha = pe > 1.6 ? Math.max(0, 1 - (pe - 1.6) / 0.35) : 0.25 + 0.6 * q;
+        ctx.translate(Math.round(kx + 2), Math.round(ky + 2));
+        ctx.rotate(Math.round(ang / (Math.PI / 4)) * (Math.PI / 4));
+        ctx.drawImage(pikeShade.c, -4, -3); // la cabeza llega al señuelo
+        ctx.restore();
+      }
+      if (pe >= 1.6 && !struck) { struck = true; makeSplash(lx, ly, 20, 1.5); }
+      eaten = pe >= 1.6;
+    }
+
+    // la trucha salta a por la mosca
     if (phase === 'bite' && lure === 'mosca' && pe > BITE_WAIT) {
       const q = Math.min(1, (pe - BITE_WAIT) / 0.9);
       const sx0 = spot.x - 16, sy0 = spot.y + 6, sx1 = spot.x + 18, sy1 = spot.y - 2;
@@ -674,9 +757,10 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     // señuelo y su sombra (la sombra se queda en el agua, el señuelo sube)
     const ox = Math.floor(L.w / 2), oy = Math.floor(L.h / 3);
     // la cucharilla saca el objeto del agua: sube girando con destellos
-    if (phase === 'bite' && lure === 'cucharilla' && pe > BITE_WAIT + 0.45 && item) {
-      const q = Math.min(1, (pe - BITE_WAIT - 0.45) / 0.85);
-      const I = ITEMS[item];
+    const riseAt = lure === 'cucharilla' ? BITE_WAIT + 0.45 : lure === 'gusano' ? 2.0 : Infinity;
+    if (phase === 'bite' && pe > riseAt && (lure === 'gusano' || item)) {
+      const q = Math.min(1, (pe - riseAt) / 0.85);
+      const I = lure === 'gusano' ? CRAB : ITEMS[item!];
       const iz = ease(q) * 22;
       const ix = spot.x + 2 - I.w / 2, iy = spot.y + 1 - I.h / 2;
       if (q < 0.2) { ring(spot.x + 2, spot.y + 3, 3 + q * 40, 2 + q * 24, 1); ring(spot.x + 2, spot.y + 3, 2 + q * 25, 1 + q * 15, 0.7); }
@@ -691,7 +775,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
         put(sx2, sy2, '#ffffff');
         if (k % 2 === 0) { put(sx2 + 1, sy2, '#fff1a8'); put(sx2 - 1, sy2, '#fff1a8'); put(sx2, sy2 + 1, '#fff1a8'); put(sx2, sy2 - 1, '#fff1a8'); }
       }
-      return; // la cucharilla va enganchada al objeto
+      return; // el señuelo va enganchado al objeto
     }
 
     if (eaten) return;

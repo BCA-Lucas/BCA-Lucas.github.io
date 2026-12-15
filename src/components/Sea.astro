@@ -25,6 +25,8 @@ const lures = [
 import Contact from './Contact.astro';
 import About from './About.astro';
 import Projects from './Projects.astro';
+import Security from './Security.astro';
+import Stack from './Stack.astro';
 ---
 <canvas id="sea" aria-hidden="true"></canvas>
 <header>
@@ -57,6 +59,8 @@ import Projects from './Projects.astro';
 <Contact lang={lang} />
 <About lang={lang} />
 <Projects lang={lang} />
+<Security lang={lang} />
+<Stack lang={lang} />
 
 <script>
   import { startSea, paintLure, type LureId } from '../scripts/sea';

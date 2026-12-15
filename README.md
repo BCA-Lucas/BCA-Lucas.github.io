@@ -11,6 +11,8 @@ Mi web personal: un mar en pixel art visto desde arriba en el que se pescan mis 
 - La boya trae el contacto: tras caer, pica (se hunde a tirones) y abre un `<dialog>` accesible con email (ofuscado en el HTML, botón de copiar), LinkedIn, GitHub y HackerOne.
 - La mosca trae "Sobre mí": una trucha salta fuera del agua, se come la mosca y abre la ficha con foto, idiomas y qué busco.
 - La cucharilla saca proyectos: cada lanzamiento un objeto distinto (cerebro, escarabajo, vinilo, ojo, botella, cofre) en orden aleatorio sin repetir, con colección guardada en `localStorage` y botón "Ver todos".
+- El gusano trae "Seguridad": se hunde, suben burbujas y sale un cangrejo (un *bug*). Metodología, herramientas y enlace a HackerOne.
+- El pez artificial trae "Stack": se recoge solo en zigzag y la sombra de un lucio lo embiste. Tecnologías por nivel de uso (a diario / en proyectos / lo conozco) en vez de barras de porcentaje.
 - [Astro](https://astro.build), bilingüe (ES/EN) con rutas `/` y `/en/`.
 - Respeta `prefers-reduced-motion`.
 - Despliegue automático a GitHub Pages con GitHub Actions.

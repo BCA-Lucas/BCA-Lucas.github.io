@@ -1,0 +1,82 @@
+---
+import Card from './Card.astro';
+interface Props { lang: 'es' | 'en' }
+const { lang } = Astro.props;
+
+const t = {
+  es: {
+    caught: 'Has pescado un bug', title: 'Seguridad', close: 'Cerrar',
+    lead: 'El gusano caza bugs. Yo también, pero con permiso.',
+    what: 'Hago bug bounty en <strong>HackerOne</strong>, sobre aplicaciones web y APIs, y he automatizado la parte tediosa con <strong>autohunt</strong>, mi propio orquestador con LLMs.',
+    howTitle: 'Cómo trabajo',
+    steps: [
+      ['Alcance primero', 'Solo pruebo lo que el programa autoriza. Si hay duda, no se toca.'],
+      ['Reconocimiento automatizado', 'Subdominios, servicios vivos, rutas y plantillas conocidas, sin gastar horas a mano.'],
+      ['Validación manual', 'Un hallazgo solo cuenta si tiene una prueba de concepto que cualquiera pueda reproducir.'],
+      ['Informe claro', 'Impacto demostrado, pasos exactos y cómo arreglarlo. Nada de «podría potencialmente».'],
+    ],
+    tools: 'Herramientas',
+    disclosure: 'Los detalles de lo que encuentro se quedan entre el programa y yo hasta que se permite publicarlos. Por eso aquí no verás nombres.',
+    profile: 'Ver perfil en HackerOne',
+  },
+  en: {
+    caught: 'You caught a bug', title: 'Security', close: 'Close',
+    lead: 'The worm hunts bugs. So do I, but with permission.',
+    what: 'I do bug bounty on <strong>HackerOne</strong>, on web applications and APIs, and I automated the tedious part with <strong>autohunt</strong>, my own LLM orchestrator.',
+    howTitle: 'How I work',
+    steps: [
+      ['Scope first', 'I only test what the program authorises. When in doubt, hands off.'],
+      ['Automated recon', 'Subdomains, live services, paths and known templates, without burning hours by hand.'],
+      ['Manual validation', 'A finding only counts if it has a proof of concept anyone can reproduce.'],
+      ['Clear reports', 'Demonstrated impact, exact steps and how to fix it. No “could potentially”.'],
+    ],
+    tools: 'Tools',
+    disclosure: 'The details of what I find stay between the program and me until disclosure is allowed. That is why you will not see names here.',
+    profile: 'See HackerOne profile',
+  },
+}[lang];
+
+const tools = ['nuclei', 'httpx', 'subfinder', 'katana', 'ffuf', 'dnsx', 'gau', 'dalfox', 'interactsh', 'semgrep', 'jadx'];
+---
+<Card id="security" lure="gusano" eyebrow={t.caught} title={t.title} closeLabel={t.close}>
+  <p class="lead">{t.lead}</p>
+  <p set:html={t.what} />
+
+  <h3>{t.howTitle}</h3>
+  <ol class="steps">
+    {t.steps.map(([k, v]) => <li><strong>{k}.</strong> {v}</li>)}
+  </ol>
+
+  <h3>{t.tools}</h3>
+  <ul class="tools">{tools.map((x) => <li>{x}</li>)}</ul>
+
+  <p class="note">{t.disclosure}</p>
+  <a class="cta" href="https://hackerone.com/lucasbe?type=user" target="_blank" rel="noopener noreferrer">{t.profile} <span aria-hidden="true">↗</span></a>
+</Card>
+
+<style>
+  h3 { margin: 18px 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #8a7666; }
+  .steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 8px; }
+  .steps li {
+    counter-increment: s; position: relative; padding-left: 34px; font-size: 15px; line-height: 1.5; color: #4a3d33;
+  }
+  .steps li::before {
+    content: counter(s); position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 12px; font-weight: 700; background: #e9f7f8; color: #03606d;
+  }
+  .tools { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .tools li {
+    font: 600 12px ui-monospace, 'SF Mono', Menlo, Consolas, monospace; padding: 4px 9px; border-radius: 6px;
+    background: #1d1410; color: #c8f5e4;
+  }
+  .note { margin-top: 18px !important; font-size: 13px !important; color: #8a7666 !important; }
+  .cta {
+    display: inline-block; margin-top: 4px; font-size: 14px; font-weight: 600; padding: 9px 16px; border-radius: 999px;
+    background: #048d9f; color: #fff; text-decoration: none;
+  }
+  .cta:hover { background: #03606d; }
+</style>
+
+<style is:global>
+  dialog#security { max-width: min(600px, calc(100vw - 32px)); }
+</style>

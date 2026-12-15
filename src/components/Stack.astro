@@ -1,0 +1,74 @@
+---
+import Card from './Card.astro';
+interface Props { lang: 'es' | 'en' }
+const { lang } = Astro.props;
+
+// 1 = a diario, 2 = en proyectos, 3 = lo conozco
+const t = {
+  es: {
+    caught: 'Ha picado algo grande', title: 'Stack', close: 'Cerrar',
+    lead: 'Sin barras de porcentaje: nadie sabe qué significa «Python 87 %». Mejor decir con qué frecuencia lo uso.',
+    levels: { 1: 'A diario', 2: 'En proyectos', 3: 'Lo conozco' },
+    groups: {
+      lang: 'Lenguajes', web: 'Web', ai: 'IA y datos', sec: 'Seguridad', sys: 'Sistemas y herramientas',
+    },
+  },
+  en: {
+    caught: 'Something big took the bait', title: 'Stack', close: 'Close',
+    lead: 'No percentage bars: nobody knows what “Python 87%” means. Better to say how often I use it.',
+    levels: { 1: 'Daily', 2: 'In projects', 3: 'Familiar' },
+    groups: {
+      lang: 'Languages', web: 'Web', ai: 'AI & data', sec: 'Security', sys: 'Systems & tools',
+    },
+  },
+}[lang];
+
+const stack: [keyof typeof t.groups, [string, 1 | 2 | 3][]][] = [
+  ['lang', [['Python', 1], ['TypeScript', 1], ['Java', 2], ['C / C++', 2], ['SQL · PL/pgSQL', 2], ['MATLAB', 2], ['Go', 3], ['Rust', 3]]],
+  ['web', [['Next.js', 2], ['React', 2], ['Astro', 2], ['Tailwind', 2], ['Prisma', 2], ['Node.js', 2]]],
+  ['ai', [['LLM agents', 1], ['PyTorch', 2], ['scikit-learn', 2], ['Ollama', 2], ['Deep Learning Toolbox', 2]]],
+  ['sec', [['nuclei', 1], ['httpx', 1], ['subfinder', 1], ['katana', 2], ['ffuf', 2], ['semgrep', 3], ['jadx', 3]]],
+  ['sys', [['Linux (Arch)', 1], ['Git', 1], ['GitHub Actions', 2], ['SQLite', 2], ['ESP32 · MQTT', 2]]],
+];
+---
+<Card id="stack" lure="pez" eyebrow={t.caught} title={t.title} closeLabel={t.close}>
+  <p class="lead">{t.lead}</p>
+  <ul class="legend" aria-hidden="true">
+    {([1, 2, 3] as const).map((l) => <li><span class={`dot l${l}`}></span>{t.levels[l]}</li>)}
+  </ul>
+  <div class="groups">
+    {stack.map(([g, items]) => (
+      <section>
+        <h3>{t.groups[g]}</h3>
+        <ul class="chips">
+          {items.map(([name, l]) => (
+            <li class={`l${l}`}><span class={`dot l${l}`} aria-hidden="true"></span>{name}<span class="sr">, {t.levels[l]}</span></li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+</Card>
+
+<style>
+  .legend { list-style: none; padding: 0; margin: -6px 0 14px; display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: #6b5a4c; }
+  .legend li { display: flex; align-items: center; gap: 6px; }
+  .groups { display: grid; gap: 14px; }
+  h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #8a7666; }
+  .chips { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips li {
+    display: inline-flex; align-items: center; gap: 7px; font-size: 14px; padding: 5px 11px 5px 9px; border-radius: 999px;
+    background: #f6ecd9; color: #1d1410; border: 1px solid #ecdcc0;
+  }
+  .chips li.l1 { background: #e3f6f8; border-color: #bfe6ea; }
+  .chips li.l3 { background: transparent; color: #6b5a4c; border-style: dashed; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .dot.l1 { background: #048d9f; }
+  .dot.l2 { background: #c99a4a; }
+  .dot.l3 { background: transparent; border: 1.5px solid #a89684; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+
+<style is:global>
+  dialog#stack { max-width: min(640px, calc(100vw - 32px)); }
+</style>
