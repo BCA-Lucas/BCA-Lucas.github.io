@@ -1,4 +1,4 @@
-// Calcula el agua fuera del hilo principal. Recibe un buffer, lo pinta y lo devuelve (transferido, sin copias).
+// Calcula una franja de filas del agua fuera del hilo principal. El buffer va y vuelve transferido, sin copias.
 import { createWater } from './water';
 
 let engine: ReturnType<typeof createWater> | null = null;
@@ -9,7 +9,7 @@ self.onmessage = (e: MessageEvent) => {
   if (m.type === 'resize') { engine?.resize(m.W, m.H); return; }
   if (m.type === 'frame' && engine) {
     const t0 = performance.now();
-    engine.render(m.t, new Uint32Array(m.buf));
-    (self as unknown as Worker).postMessage({ buf: m.buf, cost: performance.now() - t0, W: m.W, H: m.H }, [m.buf]);
+    engine.render(m.t, new Uint32Array(m.buf), m.y0, m.y1);
+    (self as unknown as Worker).postMessage({ ...m, cost: performance.now() - t0 }, [m.buf]);
   }
 };

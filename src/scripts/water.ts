@@ -37,14 +37,13 @@ export function createWater(seed: number) {
   // rejilla de ruido determinista a partir de la semilla
   for (let i = 0; i < grid.length; i++) grid[i] = hash(i, 7, seed);
   let W = 0, H = 0;
-  let buf = new Uint32Array(0);
   // Buffers: valores por píxel y una rejilla a media resolución para el ruido lento
   let E = new Float32Array(0), FWp = new Float32Array(0);
   let cw = 0, chh = 0;
   let DN = new Float32Array(0), CL = new Float32Array(0), WX = new Float32Array(0), WY = new Float32Array(0), FWc = new Float32Array(0);
-  let ET = new Float32Array(0), ED = new Float32Array(0); // Voronoi en la rejilla gruesa
+  let ED = new Float32Array(0); // Voronoi profundo en la rejilla de 2×2
   let qw = 0, qh = 0; // rejilla de 4×4 para lo más lento
-  let Q = new Float32Array(0); // 6 valores por nodo: profundidad, nubes, grosor, ondulación x/y, Voronoi profundo
+  let Q = new Float32Array(0); // 5 valores por nodo: profundidad, nubes, grosor, ondulación x/y
   // Puntos de Voronoi precalculados por fotograma (una capa = un array de puntos por celda)
   function layer(cell: number, speed: number, seed: number, t: number, drift: number) {
     const gw = Math.ceil(W / cell) + 4, gh = Math.ceil(H / cell) + 6;
@@ -83,51 +82,52 @@ export function createWater(seed: number) {
     cw = (W >> 1) + 2; chh = (H >> 1) + 2;
     DN = new Float32Array(cw * chh); CL = new Float32Array(cw * chh);
     WX = new Float32Array(cw * chh); WY = new Float32Array(cw * chh); FWc = new Float32Array(cw * chh);
-    ET = new Float32Array(cw * chh); ED = new Float32Array(cw * chh);
-    qw = (W >> 2) + 3; qh = (H >> 2) + 3; Q = new Float32Array(qw * qh * 6);
+    ED = new Float32Array(cw * chh);
+    qw = (W >> 2) + 3; qh = (H >> 2) + 3; Q = new Float32Array(qw * qh * 5);
   }
 
-  function water(t: number) {
+  /** Pinta las filas [y0, y1) en `out`, que empieza en la fila y0. */
+  function water(t: number, y0: number, y1: number, out: Uint32Array) {
     const top = layer(34, 1, 11, t, 1.2);
     const deep = layer(52, 0.5, 31, t, 0.5);
     const tick = Math.floor(t * 3);
-    // 1a) lo más lento (profundidad, nubes, grosor de espuma, ondulación, Voronoi profundo) cada 4×4 píxeles
-    for (let qy = 0; qy < qh; qy++) {
+    const ya = Math.max(0, y0 - 3); // 3 filas extra arriba para la sombra de la espuma
+    // 1a) ruido lento (profundidad, nubes, grosor de espuma, ondulación) cada 4×4 píxeles
+    for (let qy = ya >> 2; qy <= Math.min(qh - 1, (y1 >> 2) + 1); qy++) {
       const y = qy * 4;
       for (let qx = 0; qx < qw; qx++) {
-        const x = qx * 4, o = (qy * qw + qx) * 6;
-        const wxv = (noise(x * 0.05, y * 0.05 + t * 0.2) - 0.5) * 8, wyv = (noise(x * 0.05 + 17, y * 0.05 - t * 0.2) - 0.5) * 8;
+        const x = qx * 4, o = (qy * qw + qx) * 5;
         Q[o] = noise(x * 0.018 + 3, y * 0.018 + t * 0.02) - 0.18 * (1 - y / H);
         Q[o + 1] = noise(x * 0.012 - t * 0.12, y * 0.012 + t * 0.05);
         Q[o + 2] = 1.1 + noise(x * 0.07 + 40, y * 0.07 + t * 0.2) * 2.6;
-        Q[o + 3] = wxv; Q[o + 4] = wyv;
-        Q[o + 5] = edge(deep, x + wxv, y + wyv);
+        Q[o + 3] = (noise(x * 0.05, y * 0.05 + t * 0.2) - 0.5) * 8;
+        Q[o + 4] = (noise(x * 0.05 + 17, y * 0.05 - t * 0.2) - 0.5) * 8;
       }
     }
-    // 1b) rejilla de 2×2: interpola lo anterior y calcula el Voronoi de la espuma, que sí necesita detalle
-    for (let cy = 0; cy < chh; cy++) {
+    // 1b) rejilla de 2×2: interpola el ruido y calcula las cáusticas profundas (tenues, no piden más detalle)
+    for (let cy = ya >> 1; cy <= Math.min(chh - 1, (y1 >> 1) + 1); cy++) {
       const y = cy * 2, qy = cy >> 1, fy = (cy & 1) * 0.5;
       for (let cx = 0; cx < cw; cx++) {
         const x = cx * 2, k = cy * cw + cx, qx = cx >> 1, fx = (cx & 1) * 0.5;
-        const o00 = (qy * qw + qx) * 6, o10 = o00 + 6, o01 = o00 + qw * 6, o11 = o01 + 6;
+        const o00 = (qy * qw + qx) * 5, o10 = o00 + 5, o01 = o00 + qw * 5, o11 = o01 + 5;
         const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
         DN[k] = Q[o00] * w00 + Q[o10] * w10 + Q[o01] * w01 + Q[o11] * w11;
         CL[k] = Q[o00 + 1] * w00 + Q[o10 + 1] * w10 + Q[o01 + 1] * w01 + Q[o11 + 1] * w11;
         FWc[k] = Q[o00 + 2] * w00 + Q[o10 + 2] * w10 + Q[o01 + 2] * w01 + Q[o11 + 2] * w11;
         WX[k] = Q[o00 + 3] * w00 + Q[o10 + 3] * w10 + Q[o01 + 3] * w01 + Q[o11 + 3] * w11;
         WY[k] = Q[o00 + 4] * w00 + Q[o10 + 4] * w10 + Q[o01 + 4] * w01 + Q[o11 + 4] * w11;
-        ED[k] = Q[o00 + 5] * w00 + Q[o10 + 5] * w10 + Q[o01 + 5] * w01 + Q[o11 + 5] * w11;
-        ET[k] = edge(top, x + WX[k], y + WY[k]);
+        ED[k] = edge(deep, x + WX[k], y + WY[k]);
       }
     }
-    // 2) píxel a píxel: solo los dos Voronoi y la decisión de color
-    for (let y = 0; y < H; y++) {
-      const row = (y >> 1) * cw, fy = (y & 1) * 0.5;
+    // 2) píxel a píxel: la red de espuma se calcula exacta en cada píxel (es lo que da el aspecto nítido)
+    for (let y = ya; y < y1; y++) {
+      const row = (y >> 1) * cw, fy = (y & 1) * 0.5, paint = y >= y0, oRow = (y - y0) * W;
       for (let x = 0; x < W; x++) {
         const k = row + (x >> 1), i = y * W + x, fx = (x & 1) * 0.5;
-        // interpolación bilineal entre los 4 nodos de la rejilla
-        const a0 = ET[k] + (ET[k + 1] - ET[k]) * fx, a1 = ET[k + cw] + (ET[k + cw + 1] - ET[k + cw]) * fx;
-        const e = a0 + (a1 - a0) * fy;
+        const e = edge(top, x + WX[k], y + WY[k]);
+        const fw = FWc[k];
+        E[i] = e; FWp[i] = fw;
+        if (!paint) continue;
         const b0 = ED[k] + (ED[k + 1] - ED[k]) * fx, b1 = ED[k + cw] + (ED[k + cw + 1] - ED[k + cw]) * fx;
         const ed = b0 + (b1 - b0) * fy;
         const bz = BAYER[(y & 3) * 4 + (x & 3)];
@@ -139,30 +139,27 @@ export function createWater(seed: number) {
         if (dn < 0.22 + dither) idx = 1;
 
         if (ed < 1.1 && idx < 5) idx += 1; // cáusticas profundas
-        const fw = FWc[k];
-        E[i] = e; FWp[i] = fw;
         if (e < fw - 1.1) idx = hash(x, y, tick) < 0.03 ? GLINT : FOAM;
         else if (e < fw) idx = bz < 0.5 ? FOAM : 5;
         else if (e < fw + 1.4) { if (hash(x, y, tick) < 0.18) idx = FOAM; }
         else if (y >= 3 && x >= 1) {
-          // sombra de la espuma: se lee el valor ya calculado arriba a la izquierda
-          const j = i - 3 * W - 1, s = E[j], fs = FWp[j];
-          if (s < fs - 0.6) idx -= 1;
-          else if (s < fs + 0.8 && bz < 0.45) idx -= 1;
+          // sombra de la espuma: valor ya calculado 3 filas arriba y 1 a la izquierda
+          const j = i - 3 * W - 1, sh = E[j], fs = FWp[j];
+          if (sh < fs - 0.6) idx -= 1;
+          else if (sh < fs + 0.8 && bz < 0.45) idx -= 1;
         }
 
         if (idx < FOAM && CL[k] > 0.68 + (bz - 0.5) * 0.08) idx -= 1; // nubes
         if (idx < 0) idx = 0;
-        buf[i] = RAMP[idx];
+        out[oRow + x] = RAMP[idx];
       }
     }
   }
 
-
   return {
     /** Reserva los buffers para un tamaño nuevo (en píxeles de pixel art). */
     resize(w: number, h: number) { W = w; H = h; allocWater(); },
-    /** Pinta el agua del instante t en `out` (RGBA empaquetado en Uint32). */
-    render(t: number, out: Uint32Array) { buf = out; water(t); },
+    /** Pinta las filas [y0, y1) del instante t en `out` (RGBA empaquetado, empezando en la fila y0). */
+    render(t: number, out: Uint32Array, y0 = 0, y1 = H) { water(t, y0, y1, out); },
   };
 }

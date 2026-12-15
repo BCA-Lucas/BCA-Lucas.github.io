@@ -293,8 +293,10 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   // Agua: se calcula en un Web Worker; el hilo principal solo copia el resultado y dibuja los sprites.
   const waterSeed = Math.floor(Math.random() * 1e9);
   const localWater = createWater(waterSeed); // respaldo y primer fotograma inmediato
-  let worker: Worker | null = null;
-  let spare: ArrayBuffer | null = null, waterBusy = false;
+  // varios workers, cada uno pinta una franja horizontal; juntos llegan a 24 fps también en pantallas grandes
+  type Band = { w: Worker; y0: number; y1: number; buf: ArrayBuffer | null };
+  let bands: Band[] = [];
+  let pending = 0, gen = 0, jobCost = 0;
   let lure: LureId = 'mosca'; // el primero de la caja
   let nextLure: LureId = 'mosca';
   let now = 0;
@@ -394,9 +396,9 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     img = ctx.createImageData(W, H);
     buf = new Uint32Array(img.data.buffer);
     localWater.resize(W, H);
-    localWater.render(performance.now() / 1000, buf); // primer fotograma sin esperar al worker
-    spare = new ArrayBuffer(W * H * 4);
-    worker?.postMessage({ type: 'resize', W, H });
+    localWater.render(performance.now() / 1000, buf); // primer fotograma sin esperar a los workers
+    gen++; pending = 0; // lo que esté en vuelo es de antes del resize: se descarta
+    splitBands();
     fish = Array.from({ length: 5 }, (_, i) => ({
       x: W * (0.15 + 0.7 * Math.random()), y: H * (0.1 + 0.55 * Math.random()),
       a: Math.random() * 6.283, v: 3 + Math.random() * 3, turn: i, mode: 'wander' as const, until: 0, tail: Math.random() * 6,
@@ -404,20 +406,38 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   }
   resize();
   addEventListener('resize', resize);
+  function splitBands() {
+    const n = bands.length;
+    bands.forEach((bd, i) => {
+      bd.y0 = Math.floor((H * i) / n); bd.y1 = Math.floor((H * (i + 1)) / n);
+      bd.buf = new ArrayBuffer(W * (bd.y1 - bd.y0) * 4);
+      bd.w.postMessage({ type: 'resize', W, H });
+    });
+  }
   if (!reduced && typeof Worker !== 'undefined') {
     try {
-      worker = new Worker(new URL('./water.worker.ts', import.meta.url), { type: 'module' });
-      worker.postMessage({ type: 'init', seed: waterSeed, W, H });
-      worker.onmessage = (e) => {
-        const { buf: b, cost, W: w, H: h } = e.data;
-        waterBusy = false;
-        if (w !== W || h !== H) return; // llegó tarde, de antes de un resize
-        new Uint8ClampedArray(img.data.buffer).set(new Uint8ClampedArray(b));
-        spare = b;
-        adapt(cost);
-      };
-      worker.onerror = () => { worker = null; }; // si falla, sigue en el hilo principal
-    } catch { worker = null; }
+      const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+      for (let i = 0; i < n; i++) {
+        const w = new Worker(new URL('./water.worker.ts', import.meta.url), { type: 'module' });
+        w.postMessage({ type: 'init', seed: waterSeed, W, H });
+        const bd: Band = { w, y0: 0, y1: 0, buf: null };
+        w.onmessage = (e) => {
+          const m = e.data;
+          if (m.gen !== gen) return; // de antes de un resize
+          bd.buf = m.buf;
+          jobCost = Math.max(jobCost, m.cost);
+          if (--pending === 0) {
+            // franjas completas del mismo instante: se vuelcan juntas, sin cortes
+            const px = new Uint32Array(img.data.buffer);
+            for (const b of bands) if (b.buf) px.set(new Uint32Array(b.buf), b.y0 * W);
+            adapt(jobCost);
+          }
+        };
+        w.onerror = () => { bands.forEach((b) => b.w.terminate()); bands = []; }; // respaldo: hilo principal
+        bands.push(bd);
+      }
+      splitBands();
+    } catch { bands = []; }
   }
 
   // ── dibujo de elementos ──
@@ -894,36 +914,35 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     }
   }
 
-  let last = 0, lastWater = 0, tickN = 0, waterCost = 0;
+  let last = 0, tickN = 0, waterCost = 0;
   // calidad adaptativa: si el agua tarda demasiado, píxeles más grandes (hasta 5 px)
   function adapt(cost: number) {
     waterCost = waterCost * 0.9 + cost * 0.1;
-    // en el worker sobra margen (10 fps = 100 ms); en el hilo principal hay que ser más estricto
-    if (++tickN > 30 && waterCost > (worker ? 90 : 35) && PX < 5) { PX++; waterCost = 0; tickN = 0; resize(); }
+    // objetivo: 30 fps de agua (≈ 33 ms por fotograma en los workers; en el hilo principal, más estricto)
+    if (++tickN > 30 && waterCost > (bands.length ? 30 : 20) && PX < 5) { PX++; waterCost = 0; tickN = 0; resize(); }
   }
   function frame(ms: number) {
     const t = reduced ? 0 : ms / 1000;
     now = ms / 1000;
-    // con una ficha abierta el mar queda desenfocado detrás: no hace falta animarlo
-    const paused = !reduced && (document.hidden || document.querySelector('dialog[open]') !== null);
-    if (!paused && (reduced || ms - last > 1000 / 24)) { // 24 fps: estética de juego antiguo y poco consumo
+    const paused = !reduced && document.hidden; // pestaña oculta: no se gasta nada
+    // 30 fps (un fotograma de cada dos en pantallas de 60 Hz): fluido sin perder el aire de juego antiguo
+    if (!paused && (reduced || ms - last > 1000 / 30 - 3)) {
       const dt = Math.min(0.1, (ms - last) / 1000);
       last = ms;
-      // el agua se mueve despacio: se recalcula a 10 fps y se reutiliza entre medias
+      // agua a 24 fps: si los workers terminaron, se les pide el siguiente instante
       if (reduced) localWater.render(t, buf);
-      else if (ms - lastWater > 100) {
-        lastWater = ms;
-        if (worker) {
-          if (!waterBusy && spare) {
-            waterBusy = true;
-            worker.postMessage({ type: 'frame', t, buf: spare, W, H }, [spare]);
-            spare = null;
+      else if (bands.length) {
+        if (pending === 0) {
+          pending = bands.length; jobCost = 0;
+          for (const bd of bands) {
+            const b = bd.buf!; bd.buf = null;
+            bd.w.postMessage({ type: 'frame', t, y0: bd.y0, y1: bd.y1, buf: b, gen }, [b]);
           }
-        } else {
-          const t0 = performance.now();
-          localWater.render(t, buf);
-          adapt(performance.now() - t0);
         }
+      } else {
+        const t0 = performance.now();
+        localWater.render(t, buf);
+        adapt(performance.now() - t0);
       }
       ctx.putImageData(img, 0, 0);
       drawFish(reduced ? 0 : dt, t);
