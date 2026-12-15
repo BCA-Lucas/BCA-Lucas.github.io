@@ -193,8 +193,115 @@ const FISH = sprite([
   '..xxxx....',
 ], { x: '#000' });
 
+// ── Objetos que saca la cucharilla (un proyecto cada uno) ────────────────
+export const ITEMS = {
+  tfg: sprite([
+    '...oooooo...',
+    '..oPpPpPpo..',
+    '.oPpPpoPpPo.',
+    'oPpLpPoPpLpo',
+    'oppPppoppPpo',
+    'oPpPpPoPpPpo',
+    'oppLpPopPpPo',
+    '.oPpPpoPpPo.',
+    '..oopPPpoo..',
+    '....oSSo....',
+    '....oSSo....',
+    '.....oo.....',
+  ], { o: '#5a1f33', P: '#e77fa0', p: '#f4a6bd', L: '#ffd3df', S: '#c76a86' }),
+  autohunt: sprite([
+    '..o......o..',
+    '...o....o...',
+    '...oooooo...',
+    '..okkkkkko..',
+    '.okKrrrrKko.',
+    'okrrRrrRrrko',
+    'okrrrrorrrko',
+    'okrRrrorRrko',
+    '.okrrrorrko.',
+    '..okrrorko..',
+    '...oooooo...',
+    '..o.o..o.o..',
+  ], { o: '#1d1410', k: '#2b2b2b', K: '#4a4a4a', r: '#e5484d', R: '#1d1410' }),
+  spotify: sprite([
+    '...oooooo...',
+    '..okkkkkko..',
+    '.okkKkkkkko.',
+    'okkKkggkkkko',
+    'okKkgwwgkkko',
+    'okkgwoowgkko',
+    'okkgwoowgkko',
+    'okkkgwwgkKko',
+    'okkkkggkKkko',
+    '.okkkkkKkko.',
+    '..okkkkkko..',
+    '...oooooo...',
+  ], { o: '#0b0b0b', k: '#26262b', K: '#4a4a55', g: '#1ed760', w: '#bff5d2' }),
+  vision: sprite([
+    '............',
+    '....oooo....',
+    '..oowwwwoo..',
+    '.owwwbbwwwo.',
+    'owwwbBBbwwwo',
+    'owwbBkkBbwwo',
+    'owwbBklBbwwo',
+    'owwwbBBbwwwo',
+    '.owwwbbwwwo.',
+    '..oowwwwoo..',
+    '....oooo....',
+    '............',
+  ], { o: '#1d1410', w: '#f5f1e8', b: '#2f6fb0', B: '#4fa3e0', k: '#111111', l: '#ffffff' }),
+  web: sprite([
+    '....oooo....',
+    '....oCCo....',
+    '....oGGo....',
+    '...oGggGo...',
+    '..oGgwwgGo..',
+    '..oGgwpgGo..',
+    '..oGgwwgGo..',
+    '..oGgwpgGo..',
+    '..oGlwwgGo..',
+    '..oGlgggGo..',
+    '...oGGGGo...',
+    '....oooo....',
+  ], { o: '#123a2a', C: '#a8763f', G: '#2f8f6e', g: '#62c9a3', l: '#c8f5e4', w: '#f3e6c4', p: '#8a6a3a' }),
+  carrera: sprite([
+    '............',
+    '..oooooooo..',
+    '.oBbbbbbbBo.',
+    'oBbbbbbbbbBo',
+    'oYYYYyyYYYYo',
+    'oBbbbYYbbbBo',
+    'oBbbbYkbbbBo',
+    'oBbbbbbbbbBo',
+    'oBbbbbbbbbBo',
+    'oYYYYYYYYYYo',
+    '.oooooooooo.',
+    '............',
+  ], { o: '#2e1c10', B: '#7a4a26', b: '#a8693a', Y: '#e8b33a', y: '#fff1a8', k: '#2e1c10' }),
+} satisfies Record<string, Sprite>;
+export type ItemId = keyof typeof ITEMS;
+
+/** Dibuja cualquier sprite centrado en un canvas cuadrado de la interfaz. */
+export function paintSprite(target: HTMLCanvasElement, s: Sprite, box = 12) {
+  target.width = box; target.height = box;
+  const g = target.getContext('2d')!;
+  g.clearRect(0, 0, box, box);
+  g.drawImage(s.c, Math.floor((box - s.w) / 2), Math.floor((box - s.h) / 2));
+}
+
 // ── Escena ────────────────────────────────────────────────────────────────
-export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: LureId) => void } = {}) {
+export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: LureId, item?: ItemId) => void } = {}) {
+  // baraja de proyectos: salen en orden aleatorio y no se repiten hasta haber salido todos
+  let deck: ItemId[] = [];
+  let item: ItemId | null = null;
+  const draw = () => {
+    if (!deck.length) {
+      deck = (Object.keys(ITEMS) as ItemId[]).sort(() => Math.random() - 0.5);
+      if (deck[deck.length - 1] === item && deck.length > 1) deck.unshift(deck.pop()!);
+    }
+    return deck.pop()!;
+  };
   let lure: LureId = 'boya';
   let nextLure: LureId = 'boya';
   let now = 0;
@@ -433,8 +540,14 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
         }),
       };
       go('land');
-    } else if (phase === 'land' && el >= 0.5) go(lure === 'boya' || lure === 'mosca' ? 'bite' : 'idle');
-    else if (phase === 'bite' && el >= BITE_WAIT + 0.9) { go('idle'); opts.onCatch?.(lure); }
+    } else if (phase === 'land' && el >= 0.5) {
+      if (lure === 'cucharilla') item = draw();
+      go(lure === 'boya' || lure === 'mosca' || lure === 'cucharilla' ? 'bite' : 'idle');
+    }
+    else if (phase === 'bite' && el >= BITE_WAIT + (lure === 'cucharilla' ? 1.3 : 0.9)) {
+      go('idle');
+      opts.onCatch?.(lure, lure === 'cucharilla' ? item! : undefined);
+    }
     const pe = now - phaseAt;
 
     // ángulo de la caña: 0 = tumbada hacia delante, π/2 = vertical, >π/2 = por detrás de la cabeza
@@ -467,8 +580,8 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     if (phase === 'idle' || phase === 'land' || phase === 'bite') {
       lx += Math.sin(now * 0.7) * 1.2;
       ly += Math.sin(now * 1.6) * 1;
-      if (phase === 'bite' && pe > BITE_WAIT && lure === 'boya') {
-        const q = (pe - BITE_WAIT) / 0.9; // dos tirones
+      if (phase === 'bite' && pe > BITE_WAIT && (lure === 'boya' || (lure === 'cucharilla' && pe < BITE_WAIT + 0.45))) {
+        const q = (pe - BITE_WAIT) / (lure === 'boya' ? 0.9 : 0.45); // tirones
         dip = Math.max(0, Math.sin(q * Math.PI * 2)) * 3;
         lx += Math.sin(q * 40) * 0.8;
       }
@@ -560,6 +673,27 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
 
     // señuelo y su sombra (la sombra se queda en el agua, el señuelo sube)
     const ox = Math.floor(L.w / 2), oy = Math.floor(L.h / 3);
+    // la cucharilla saca el objeto del agua: sube girando con destellos
+    if (phase === 'bite' && lure === 'cucharilla' && pe > BITE_WAIT + 0.45 && item) {
+      const q = Math.min(1, (pe - BITE_WAIT - 0.45) / 0.85);
+      const I = ITEMS[item];
+      const iz = ease(q) * 22;
+      const ix = spot.x + 2 - I.w / 2, iy = spot.y + 1 - I.h / 2;
+      if (q < 0.2) { ring(spot.x + 2, spot.y + 3, 3 + q * 40, 2 + q * 24, 1); ring(spot.x + 2, spot.y + 3, 2 + q * 25, 1 + q * 15, 0.7); }
+      ctx.fillStyle = 'rgba(3,70,84,0.4)';
+      ctx.fillRect(Math.round(ix + 1), Math.round(spot.y + 2), I.w - 2, 3);
+      line(lastTip.x, lastTip.y, ix + I.w / 2, iy - iz * 0.7, 'rgba(3,70,84,0.9)');
+      blit(I, ix, iy - iz * 0.7);
+      // destellos alrededor
+      for (let k = 0; k < 4; k++) {
+        const a = now * 5 + k * 1.57, r = 9 + Math.sin(now * 8 + k) * 2;
+        const sx2 = ix + I.w / 2 + Math.cos(a) * r, sy2 = iy - iz * 0.7 + I.h / 2 + Math.sin(a) * r;
+        put(sx2, sy2, '#ffffff');
+        if (k % 2 === 0) { put(sx2 + 1, sy2, '#fff1a8'); put(sx2 - 1, sy2, '#fff1a8'); put(sx2, sy2 + 1, '#fff1a8'); put(sx2, sy2 - 1, '#fff1a8'); }
+      }
+      return; // la cucharilla va enganchada al objeto
+    }
+
     if (eaten) return;
     blit(shadow(L), lx + 2 - ox + 1 + lz * 0.15, ly + 1 - oy + 1 + lz * 0.15);
     if (dip > 0) {

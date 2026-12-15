@@ -19,7 +19,7 @@ const { id, lure, eyebrow, title, closeLabel } = Astro.props;
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // clic en el fondo
     window.addEventListener('lure:catch', (e) => {
       const open = document.querySelector('dialog.catch-card[open]');
-      if ((e as CustomEvent).detail === dlg.dataset.lure && !open) dlg.showModal();
+      if ((e as CustomEvent).detail?.lure === dlg.dataset.lure && !open) dlg.showModal();
     });
   });
 </script>

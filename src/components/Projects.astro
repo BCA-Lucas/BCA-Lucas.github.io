@@ -1,0 +1,210 @@
+---
+import Card from './Card.astro';
+interface Props { lang: 'es' | 'en' }
+const { lang } = Astro.props;
+
+const t = {
+  es: {
+    caught: 'Has pescado un proyecto', title: 'Proyectos', close: 'Cerrar',
+    again: 'Lanzar otra vez', all: 'Ver todos', one: 'Ver solo el pescado',
+    progress: 'Pescados', private: 'Repo privado', code: 'Ver código',
+  },
+  en: {
+    caught: 'You caught a project', title: 'Projects', close: 'Close',
+    again: 'Cast again', all: 'See all', one: 'Back to my catch',
+    progress: 'Caught', private: 'Private repo', code: 'View code',
+  },
+}[lang];
+
+type P = { id: string; name: string; pitch: string; tags: string[]; href?: string; status: string };
+const projects: Record<'es' | 'en', P[]> = {
+  es: [
+    {
+      id: 'tfg', name: 'TFG · La mirada desde el EEG',
+      pitch: 'Red neuronal que estima hacia dónde mira una persona en la pantalla (x, y) a partir de 128 canales de EEG. Regresión sobre EEGEyeNet (ETH Zürich, 356 sujetos), la tarea más difícil de su benchmark.',
+      tags: ['Python', 'Deep Learning', 'EEG'], status: 'Repo privado hasta la defensa',
+    },
+    {
+      id: 'autohunt', name: 'autohunt',
+      pitch: 'Orquestador autónomo de bug bounty. Sincroniza programas y alcance, descarta lo ya reportado, filtra la superficie con DeepSeek (barato), caza y valida con Claude (caro) y avisa por Telegram cuando confirma algo.',
+      tags: ['Python', 'Agentes LLM', 'SQLite', 'Telegram'], status: 'Privado, por motivos obvios',
+    },
+    {
+      id: 'spotify', name: 'spotify-packs',
+      pitch: 'Descubrir música abriendo sobres, como si fueran cromos: cada pack trae canciones nuevas por descubrir. Inicio de sesión con Spotify.',
+      tags: ['Next.js 16', 'React 19', 'TypeScript', 'Prisma', 'Tailwind'], status: 'En desarrollo',
+    },
+    {
+      id: 'vision', name: 'Visión por computador',
+      pitch: 'HOG + SVM para reconocer dígitos escritos a mano y transfer learning con GoogLeNet para clasificar flores: 98,82 % en MNIST y 90,53 % en flores tras una sola época.',
+      tags: ['MATLAB', 'Visión', 'Deep Learning'], status: 'Práctica de la carrera',
+    },
+    {
+      id: 'web', name: 'Esta web',
+      pitch: 'El mar que estás mirando: agua procedural con celdas Voronoi y dithering, y todos los sprites dibujados en código. Ni una sola imagen para el escenario.',
+      tags: ['Astro', 'TypeScript', 'Canvas'], href: 'https://github.com/BCA-Lucas/BCA-Lucas.github.io', status: 'Código abierto',
+    },
+    {
+      id: 'carrera', name: 'Proyectos de la carrera',
+      pitch: 'Un compilador que genera bytecode para la JVM, una estación meteorológica con ESP32 que publica por MQTT, su servidor web y su app Android, y bases de datos en PL/pgSQL.',
+      tags: ['Java', 'C++', 'MQTT', 'PostgreSQL'], href: 'https://github.com/BCA-Lucas/Proyectos', status: 'Código abierto',
+    },
+  ],
+  en: [
+    {
+      id: 'tfg', name: 'Thesis · Gaze from EEG',
+      pitch: 'A neural network that estimates where a person is looking on screen (x, y) from 128 EEG channels. Regression on EEGEyeNet (ETH Zürich, 356 subjects), the hardest task in its benchmark.',
+      tags: ['Python', 'Deep Learning', 'EEG'], status: 'Private until the defence',
+    },
+    {
+      id: 'autohunt', name: 'autohunt',
+      pitch: 'An autonomous bug bounty orchestrator. It syncs programs and scope, skips what was already reported, filters the attack surface with DeepSeek (cheap), hunts and validates with Claude (expensive) and pings Telegram when it confirms something.',
+      tags: ['Python', 'LLM agents', 'SQLite', 'Telegram'], status: 'Private, for obvious reasons',
+    },
+    {
+      id: 'spotify', name: 'spotify-packs',
+      pitch: 'Discover music by opening packs, like trading cards: each pack brings new songs to discover. Sign in with Spotify.',
+      tags: ['Next.js 16', 'React 19', 'TypeScript', 'Prisma', 'Tailwind'], status: 'In progress',
+    },
+    {
+      id: 'vision', name: 'Computer vision',
+      pitch: 'HOG + SVM to recognise handwritten digits and transfer learning with GoogLeNet to classify flowers: 98.82% on MNIST and 90.53% on flowers after a single epoch.',
+      tags: ['MATLAB', 'Vision', 'Deep Learning'], status: 'University coursework',
+    },
+    {
+      id: 'web', name: 'This website',
+      pitch: 'The sea you are looking at: procedural water with Voronoi cells and dithering, and every sprite drawn in code. Not a single image for the scenery.',
+      tags: ['Astro', 'TypeScript', 'Canvas'], href: 'https://github.com/BCA-Lucas/BCA-Lucas.github.io', status: 'Open source',
+    },
+    {
+      id: 'carrera', name: 'University projects',
+      pitch: 'A compiler that emits JVM bytecode, an ESP32 weather station publishing over MQTT with its web server and Android app, and PL/pgSQL databases.',
+      tags: ['Java', 'C++', 'MQTT', 'PostgreSQL'], href: 'https://github.com/BCA-Lucas/Proyectos', status: 'Open source',
+    },
+  ],
+};
+const list = projects[lang];
+---
+<Card id="projects" lure="cucharilla" eyebrow={t.caught} title={t.title} closeLabel={t.close}>
+  <div class="list" data-mode="one">
+    {list.map((p) => (
+      <article class="proj" data-id={p.id}>
+        <canvas class="item" data-item={p.id} aria-hidden="true"></canvas>
+        <div class="body">
+          <h3>{p.name}</h3>
+          <p>{p.pitch}</p>
+          <ul class="tags">{p.tags.map((tag) => <li>{tag}</li>)}</ul>
+          <p class="status">
+            {p.href
+              ? <a href={p.href} target="_blank" rel="noopener noreferrer">{t.code} <span aria-hidden="true">↗</span></a>
+              : <span>{p.status}</span>}
+          </p>
+        </div>
+      </article>
+    ))}
+  </div>
+
+  <footer>
+    <div class="progress">
+      <span class="label">{t.progress} <b class="count">0</b>/{list.length}</span>
+      <span class="pips" aria-hidden="true">{list.map((p) => <canvas class="pip" data-item={p.id}></canvas>)}</span>
+    </div>
+    <div class="actions">
+      <button type="button" class="ghost toggle" data-all={t.all} data-one={t.one}>{t.all}</button>
+      <button type="button" class="primary again">{t.again}</button>
+    </div>
+  </footer>
+</Card>
+
+<script>
+  import { ITEMS, paintSprite, type ItemId } from '../scripts/sea';
+
+  const dlg = document.getElementById('projects') as HTMLDialogElement;
+  const listEl = dlg.querySelector<HTMLElement>('.list')!;
+  const toggle = dlg.querySelector<HTMLButtonElement>('.toggle')!;
+  const countEl = dlg.querySelector('.count')!;
+  dlg.querySelectorAll<HTMLCanvasElement>('canvas[data-item]').forEach((c) => paintSprite(c, ITEMS[c.dataset.item as ItemId]));
+
+  // colección: lo pescado se recuerda entre visitas
+  const KEY = 'caught-projects';
+  const caught = new Set<string>(JSON.parse(localStorage.getItem(KEY) || '[]'));
+  const render = () => {
+    countEl.textContent = String(caught.size);
+    dlg.querySelectorAll<HTMLCanvasElement>('.pip').forEach((p) => p.classList.toggle('on', caught.has(p.dataset.item!)));
+  };
+  render();
+
+  const setMode = (mode: 'one' | 'all') => {
+    listEl.dataset.mode = mode;
+    toggle.textContent = mode === 'all' ? toggle.dataset.one! : toggle.dataset.all!;
+  };
+  toggle.addEventListener('click', () => setMode(listEl.dataset.mode === 'all' ? 'one' : 'all'));
+
+  window.addEventListener('lure:catch', (e) => {
+    const { lure, item } = (e as CustomEvent).detail;
+    if (lure !== 'cucharilla' || !item) return;
+    dlg.querySelectorAll<HTMLElement>('.proj').forEach((a) => a.classList.toggle('current', a.dataset.id === item));
+    caught.add(item);
+    localStorage.setItem(KEY, JSON.stringify([...caught]));
+    render();
+    setMode('one');
+  });
+
+  dlg.querySelector('.again')!.addEventListener('click', () => {
+    dlg.close();
+    window.dispatchEvent(new CustomEvent('lure:recast'));
+  });
+</script>
+
+<style>
+  .proj { display: none; gap: 18px; align-items: flex-start; }
+  .list[data-mode='one'] .proj.current { display: flex; margin: 16px 0 6px; }
+  .list[data-mode='all'] { display: grid; gap: 4px; margin-top: 12px; }
+  .list[data-mode='all'] .proj { display: flex; padding: 12px 0; border-top: 1px solid #efe3cf; }
+  .list[data-mode='all'] .item { width: 48px; height: 48px; }
+
+  .item {
+    width: 96px; height: 96px; flex: none; image-rendering: pixelated;
+    background: #e9f7f8; border-radius: 12px; padding: 6px;
+  }
+  .body { min-width: 0; }
+  h3 { margin: 0 0 6px; font-size: 19px; line-height: 1.25; color: #1d1410; }
+  .body p { margin: 0 0 10px; }
+  .tags { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .tags li {
+    font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+    background: #f1e6d2; color: #5b4632;
+  }
+  .status { font-size: 13px !important; color: #8a7666 !important; margin: 0 !important; }
+  .status a { color: #03606d; font-weight: 600; text-decoration: none; }
+  .status a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+  footer {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    margin-top: 16px; padding-top: 14px; border-top: 1px solid #efe3cf;
+  }
+  .progress { display: flex; align-items: center; gap: 10px; }
+  .label { font-size: 13px; color: #8a7666; }
+  .label b { color: #1d1410; }
+  .pips { display: flex; gap: 4px; }
+  .pip { width: 24px; height: 24px; image-rendering: pixelated; filter: grayscale(1) brightness(0.4) opacity(0.35); }
+  .pip.on { filter: none; }
+  .actions { display: flex; gap: 8px; }
+  .actions button {
+    font: inherit; font-size: 14px; font-weight: 600; padding: 9px 16px; border-radius: 999px; cursor: pointer;
+  }
+  .ghost { background: transparent; border: 1px solid #d9c7a8; color: #5b4632; }
+  .ghost:hover { background: #f1e6d2; }
+  .primary { background: #048d9f; border: 1px solid #048d9f; color: #fff; }
+  .primary:hover { background: #03606d; }
+
+  @media (max-width: 480px) {
+    .item { width: 64px; height: 64px; }
+    .actions { width: 100%; }
+    .actions button { flex: 1; }
+  }
+</style>
+
+<style is:global>
+  dialog#projects { max-width: min(620px, calc(100vw - 32px)); }
+</style>

@@ -24,6 +24,7 @@ const lures = [
 ].map((l) => ({ id: l.id, name: l[lang][0], catch: l[lang][1] }));
 import Contact from './Contact.astro';
 import About from './About.astro';
+import Projects from './Projects.astro';
 ---
 <canvas id="sea" aria-hidden="true"></canvas>
 <header>
@@ -55,14 +56,17 @@ import About from './About.astro';
 <p class="hint">{t.hint}</p>
 <Contact lang={lang} />
 <About lang={lang} />
+<Projects lang={lang} />
 
 <script>
   import { startSea, paintLure, type LureId } from '../scripts/sea';
 
   const sea = startSea(document.getElementById('sea') as HTMLCanvasElement, {
-    onCatch: (lure) => window.dispatchEvent(new CustomEvent('lure:catch', { detail: lure })),
+    onCatch: (lure, item) => window.dispatchEvent(new CustomEvent('lure:catch', { detail: { lure, item } })),
   });
   document.querySelectorAll<HTMLCanvasElement>('canvas[data-lure]').forEach((c) => paintLure(c, c.dataset.lure as LureId));
+
+  window.addEventListener('lure:recast', () => sea.setLure('cucharilla'));
 
   const btn = document.querySelector<HTMLButtonElement>('.lure-btn')!;
   const panel = document.getElementById('lure-panel')!;
