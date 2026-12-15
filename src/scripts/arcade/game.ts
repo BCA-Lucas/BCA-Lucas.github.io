@@ -68,6 +68,8 @@ const zoneOf = (d: number): Zone => (d < 0.38 ? 'n' : d < 0.7 ? 'm' : 'f');
 /** Longitud en el mundo (píxeles de pixel art) según los centímetros: escala logarítmica. */
 const worldLen = (cm: number) => Math.round(Math.max(7, Math.min(40, 4 + Math.log2(cm) * 4.2)));
 
+const sfx = (n: string) => dispatchEvent(new CustomEvent('sea:sfx', { detail: { n } }));
+
 export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
   const t = T[lang];
   const nm = (s: { es: string; en: string }) => s[lang];
@@ -170,7 +172,7 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
       st = 'hooking'; sea.hook(); say(t.hook);
       later(0.85 + save.up.suerte * 0.12 + (target ? 0 : 0.4), () => {
         if (st !== 'hooking') return;
-        st = 'idle'; sea.escape(false); toast(t.missed); say(t.hintIdle);
+        st = 'idle'; sea.escape(false); sfx('escape'); toast(t.missed); say(t.hintIdle);
       });
     });
   }
@@ -212,6 +214,7 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
     if (F.run) { F.runLeft -= dt; if (F.runLeft <= 0) { F.run = false; F.nextRun = rand(2.2, 4.5) * (1.25 - F.str * 0.5); } }
     else { F.nextRun -= dt; if (F.nextRun <= 0) { F.run = true; F.runLeft = rand(0.6, 1.3) * (0.6 + F.str); } }
     if (holding) {
+      sfx('reelTick');
       F.tension += (dt * (F.run ? 0.85 + 1.3 * F.str : 0.22 + 0.45 * F.str)) / line;
       F.progress += (dt * reel * (F.run ? 0.015 : 0.2)) / F.hp;
     } else {
@@ -230,6 +233,7 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
     else if (F.progress >= 1) end('caught');
   }
   function end(how: 'snap' | 'lost' | 'caught') {
+    sfx(how === 'snap' ? 'snap' : how === 'lost' ? 'escape' : 'catch');
     cancelAnimationFrame(raf); holding = false; fightEl.hidden = true; document.body.classList.remove('a-fighting');
     if (how !== 'caught') { st = 'idle'; sea.escape(how === 'snap'); toast(how === 'snap' ? t.snap : t.lost, 'bad'); say(t.hintIdle); return; }
     st = 'result';
@@ -252,6 +256,7 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
       const coins = Math.round(r.coins * (0.8 + 0.4 * frac) * (isNew ? 2 : 1));
       save.dex[s.id] = { n: (entry?.n ?? 0) + 1, best: Math.max(entry?.best ?? 0, Math.round(F.cm)) };
       save.coins += coins; save.catches++;
+      setTimeout(() => sfx(isNew ? 'newsp' : 'coin'), 250);
       paintArt(canvas, speciesArt(s).c, 300, 160);
       const fmtKg = kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(kg < 10 ? 1 : 0)} kg`;
       html = `<p class="rar" style="--c:${r.color}">${nm(r)}</p><h3>${nm(s)}</h3>

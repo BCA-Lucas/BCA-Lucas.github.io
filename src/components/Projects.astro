@@ -142,7 +142,8 @@ const list = projects[lang];
 
   window.addEventListener('lure:catch', (e) => {
     const { lure, item } = (e as CustomEvent).detail;
-    if (lure !== 'cucharilla' || !item) return;
+    if (lure !== 'cucharilla') return;
+    if (!item) { setMode('all'); return; } // abierto desde el menú de teclado: la lista entera
     dlg.querySelectorAll<HTMLElement>('.proj').forEach((a) => a.classList.toggle('current', a.dataset.id === item));
     caught.add(item);
     localStorage.setItem(KEY, JSON.stringify([...caught]));

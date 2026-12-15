@@ -37,6 +37,13 @@ Botón «Modo arcade» arriba a la derecha. Convierte el portfolio en un juego d
 - **Cuaderno de pesca** con siluetas, récords y pistas. El progreso se guarda en `localStorage`.
 - Se puede jugar con teclado: Espacio lanza, engancha y recoge; Enter cierra la captura.
 
+## Sonido y accesibilidad
+
+- **Sonido opcional**, apagado por defecto (botón del altavoz). Todo se sintetiza con Web Audio en `src/scripts/sound.ts`, sin archivos: olas, carrete, chapoteos, picada, capturas y monedas. Recuerda la preferencia.
+- **Teclado y lector de pantalla**: al pulsar Tab aparece un menú «Ir directamente a una sección» que abre cualquier ficha sin pescar. La caja de señuelos se maneja con flechas.
+- **Reducir movimiento**: con `prefers-reduced-motion` el mar se queda quieto y elegir un señuelo abre su sección al momento.
+- **Móvil**: alto con `100dvh`, márgenes para el notch, sin menú contextual ni zoom al mantener pulsado durante la pelea.
+
 ## Huevos de Pascua
 
 Hay unos cuantos. No los voy a listar aquí.

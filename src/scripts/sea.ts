@@ -350,7 +350,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   let jumpV: { c: HTMLCanvasElement; len: number; from: { x: number; y: number }; done: () => void } | null = null;
   let nibbleAt = -9, busyUntil = 0;
   // huevos de Pascua
-  let boxTaps: number[] = [], boxShake = 0;
+  let boxTaps: number[] = [], boxShake = 0, carpHop = -1;
   let carp: { x: number; y: number; at: number } | null = null;
   let diver: { x: number; y: number; dir: 1 | -1; kick: number } | null = null, nextDiver = 30 + Math.random() * 40;
   let smokeUntil = 0, nextSmokeAt = 14 + Math.random() * 16, lastPuff = 0;
@@ -369,7 +369,9 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   let dockTop = 0;
   type Drop = { x: number; y: number; vx: number; vy: number; z: number; vz: number };
   let splash: { x: number; y: number; at: number; drops: Drop[] } | null = null;
-  const go = (ph: Phase) => { phase = ph; phaseAt = now; };
+  const sfx = (n: string, p = 1) => dispatchEvent(new CustomEvent('sea:sfx', { detail: { n, p } }));
+  const PHASE_SFX: Partial<Record<Phase, string>> = { reel: 'reel', flight: 'cast', hook: 'hook', jump: 'jump' };
+  const go = (ph: Phase) => { phase = ph; phaseAt = now; if (PHASE_SFX[ph]) sfx(PHASE_SFX[ph]!); };
   const ease = (p: number) => 1 - (1 - p) * (1 - p);
   const ROD = 36;
   const BITE_WAIT = 1.3; // segundos hasta que pica
@@ -378,6 +380,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   let lastLure: Pt = { x: 0, y: 0 };
   let struck = false;
   function makeSplash(x: number, y: number, n = 12, power = 1) {
+    sfx('splash', power);
     splash = {
       x, y, at: now,
       drops: Array.from({ length: n }, (_, k) => {
@@ -590,6 +593,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   function drawGull(dt: number) {
     nextGull -= dt;
     if (!gull && nextGull <= 0) {
+      if (Math.random() < 0.6) sfx('gull');
       const fromLeft = Math.random() < 0.5;
       gull = { x: fromLeft ? -10 : W + 10, y: H * (0.1 + Math.random() * 0.6), a: (fromLeft ? 0 : Math.PI) + (Math.random() - 0.5) * 0.6, flap: 0 };
     }
@@ -614,6 +618,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       diver = { x: dir > 0 ? -16 : W + 16, y: 55 + Math.random() * Math.max(10, dockCache.platTop - 85), dir, kick: 0 };
     }
     if (!diver) return;
+    if (Math.random() < dt * 0.4) sfx('bubble');
     diver.x += diver.dir * 14 * dt;
     diver.y += Math.sin(now * 0.7) * 2 * dt;
     diver.kick += dt * 3;
@@ -638,6 +643,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     const el = now - carp.at, hop = 0.75, n = 4;
     if (el > hop * n) { makeSplash(carp.x, carp.y, 14, 1); carp = null; return; }
     const i = Math.floor(el / hop), q = (el % hop) / hop;
+    if (i !== carpHop) { carpHop = i; sfx('boing'); }
     const x = carp.x + Math.sin(i * 2.1) * 4, z = Math.sin(Math.PI * q) * (12 + (i % 2) * 6);
     if (q < 0.08) ring(x + 2, carp.y + 2, 2 + q * 60, 1 + q * 36, 1);
     ctx.fillStyle = 'rgba(3,70,84,0.45)';
@@ -1177,7 +1183,11 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     };
     const d = Math.hypot(target.x - lastTip.x, target.y - lastTip.y);
     flightDur = 0.45 + Math.min(0.6, d / 260);
-    if (reduced) { lure = nextLure; spot = { ...target }; phase = 'idle'; frame(0); return; }
+    if (reduced) {
+      lure = nextLure; spot = { ...target }; lastLure = { ...target }; phase = 'idle'; frame(0);
+      if (mode === 'portfolio') { if (lure === 'cucharilla') item = draw(); opts.onCatch?.(lure, lure === 'cucharilla' ? item! : undefined, { x: target.x * PX, y: target.y * PX }); }
+      return;
+    }
     if (mode === 'arcade' && (phase === 'wait' || phase === 'hook')) opts.arcade?.onCancel();
     reelFrom = { ...spot };
     go('reel');
@@ -1187,11 +1197,11 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   function eggClick(x: number, y: number) {
     const D = dockCache;
     if (D && x >= D.x + 5 && x <= D.x + 23 && y >= D.y + 8 && y <= D.y + 24) {
-      boxShake = now + 0.25;
+      boxShake = now + 0.25; sfx('knock');
       boxTaps = [...boxTaps.filter((t) => now - t < 2.5), now];
       if (boxTaps.length >= 6 && !carp) {
         boxTaps = [];
-        carp = { x: Math.max(12, D.x - 12), y: D.platTop + 34, at: now };
+        carp = { x: Math.max(12, D.x - 12), y: D.platTop + 34, at: now }; carpHop = -1;
         egg('carp');
       }
       return true;
@@ -1213,7 +1223,10 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   });
   // pelea: mantener pulsado en el agua para recoger
   canvas.addEventListener('pointerdown', () => { if (mode === 'arcade' && phase === 'fight') opts.arcade?.onHold(true); });
-  addEventListener('pointerup', () => { if (mode === 'arcade' && phase === 'fight') opts.arcade?.onHold(false); });
+  const letGo = () => { if (mode === 'arcade' && phase === 'fight') opts.arcade?.onHold(false); };
+  addEventListener('pointerup', letGo);
+  addEventListener('pointercancel', letGo);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   return {
     setParty(on: boolean) { party = on; if (!on) confetti = []; },

@@ -4,16 +4,18 @@ const { lang } = Astro.props;
 
 const t = {
   es: {
-    hint: 'Elige un señuelo o haz clic en el agua para lanzar',
+    hint: 'Elige un señuelo o haz clic en el agua para lanzar', hintTouch: 'Elige un señuelo o toca el agua para lanzar',
     switch: 'EN', href: '/en/', label: 'Read in English',
     arcade: 'Modo arcade',
     lureLabel: 'Señuelo', menuLabel: 'Elegir señuelo', catches: 'pesca', box: 'Caja de señuelos', tip: 'o haz clic en el agua para lanzar',
+    skip: 'Ir directamente a una sección', soundOn: 'Activar sonido', soundOff: 'Silenciar', tagline: 'Seguridad ofensiva + IA aplicada',
   },
   en: {
-    hint: 'Pick a lure or click the water to cast',
+    hint: 'Pick a lure or click the water to cast', hintTouch: 'Pick a lure or tap the water to cast',
     switch: 'ES', href: '/', label: 'Leer en español',
     arcade: 'Arcade mode',
     lureLabel: 'Lure', menuLabel: 'Choose a lure', catches: 'catches', box: 'Tackle box', tip: 'or click the water to cast',
+    skip: 'Jump straight to a section', soundOn: 'Turn sound on', soundOff: 'Mute', tagline: 'Offensive security + applied AI',
   },
 }[lang];
 
@@ -32,9 +34,13 @@ import Stack from './Stack.astro';
 import Arcade from './Arcade.astro';
 ---
 <canvas id="sea" aria-hidden="true"></canvas>
+<nav class="skip" aria-label={t.skip}>
+  <p>{t.skip}</p>
+  <ul>{lures.map((l) => <li><button type="button" data-open={l.id}>{l.catch.replace(' (caza bugs)', '').replace(' (eats bugs)', '')}</button></li>)}</ul>
+</nav>
 <header>
   <div class="left">
-    <span class="name">Lucas Berrio</span>
+    <h1 class="name">Lucas Berrio<span class="sr-only"> · {t.tagline}</span></h1>
     <div class="lures">
       <button class="lure-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="lure-panel" aria-label={t.menuLabel}>
         <span class="handle" aria-hidden="true"></span>
@@ -62,11 +68,18 @@ import Arcade from './Arcade.astro';
     <div id="arcade-slot"></div>
   </div>
   <div class="right">
+  <button id="sound-btn" type="button" aria-pressed="false" aria-label={t.soundOn} data-on={t.soundOff} data-off={t.soundOn} title={t.soundOn}>
+    <svg viewBox="0 0 12 10" width="24" height="20" shape-rendering="crispEdges" aria-hidden="true">
+      <path d="M1 3h2v4H1zM3 3h1V2h1V1h1v8H5V8H4V7H3z" fill="currentColor"/>
+      <g class="waves" fill="currentColor"><path d="M8 3h1v4H8zM10 2h1v6h-1z"/></g>
+      <g class="mute" fill="currentColor"><path d="M8 3h1v1H8zM9 4h1v1H9zM10 3h1v1h-1zM8 6h1v1H8zM10 6h1v1h-1zM9 5h1v1H9z"/></g>
+    </svg>
+  </button>
   <button id="mode-btn" type="button" aria-pressed="false"><span class="l">{t.arcade}</span><span class="s">Arcade</span></button>
   <a class="lang" href={t.href} hreflang={lang === 'es' ? 'en' : 'es'} aria-label={t.label}>{t.switch}</a>
   </div>
 </header>
-<p class="hint">{t.hint}</p>
+<p class="hint" data-touch={t.hintTouch}>{t.hint}</p>
 <Contact lang={lang} />
 <About lang={lang} />
 <Projects lang={lang} />
@@ -78,6 +91,7 @@ import Arcade from './Arcade.astro';
   import { startSea, type LureId, type ArcadeHooks } from '../scripts/sea';
   import { paintLureHD } from '../scripts/pixel';
   import { initArcade } from '../scripts/arcade/game';
+  import { setSound, soundOn, soundSaved, play } from '../scripts/sound';
 
   const arcade = {} as ArcadeHooks; // se rellena cuando existe el juego
   const sea = startSea(document.getElementById('sea') as HTMLCanvasElement, {
@@ -93,6 +107,27 @@ import Arcade from './Arcade.astro';
   document.querySelectorAll<HTMLCanvasElement>('canvas[data-lure]').forEach((c) => paintLureHD(c, c.dataset.lure!));
 
   window.addEventListener('lure:recast', () => sea.setLure('cucharilla'));
+
+  // ── sonido (apagado por defecto; si lo dejó encendido, vuelve con el primer gesto) ──
+  const soundBtn = document.getElementById('sound-btn') as HTMLButtonElement;
+  const paintSound = () => {
+    const on = soundOn();
+    soundBtn.setAttribute('aria-pressed', String(on));
+    soundBtn.setAttribute('aria-label', on ? soundBtn.dataset.on! : soundBtn.dataset.off!);
+    soundBtn.title = soundBtn.getAttribute('aria-label')!;
+  };
+  soundBtn.addEventListener('click', () => { setSound(!soundOn()); paintSound(); play('ui'); });
+  if (soundSaved()) addEventListener('pointerdown', () => { if (!soundOn()) { setSound(true); paintSound(); } }, { once: true });
+
+  // en pantallas táctiles se «toca», no se hace clic
+  if (matchMedia('(pointer: coarse)').matches) {
+    const h = document.querySelector<HTMLElement>('.hint')!; h.textContent = h.dataset.touch!;
+    document.querySelectorAll('.box-tip').forEach((b) => (b.textContent = b.textContent!.replace('haz clic en', 'toca').replace('click', 'tap')));
+  }
+
+  // ── acceso directo a las secciones (teclado y lector de pantalla) ──
+  document.querySelectorAll<HTMLButtonElement>('.skip [data-open]').forEach((b) =>
+    b.addEventListener('click', () => window.dispatchEvent(new CustomEvent('lure:catch', { detail: { lure: b.dataset.open } }))));
 
   // ── huevos de Pascua ──
   const en = document.documentElement.lang === 'en';
@@ -115,6 +150,7 @@ import Arcade from './Arcade.astro';
       typed = ''; party = !party;
       document.body.classList.toggle('party', party);
       sea.setParty(party);
+      if (party) play('party');
       toast(party ? EGG.partyOn : EGG.partyOff);
     }
   });
@@ -172,16 +208,22 @@ import Arcade from './Arcade.astro';
 </script>
 
 <style>
-  #sea { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: crosshair; }
-  :global(body.party) #sea { animation: party-hue 4s linear infinite; }
+  #sea {
+    position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; image-rendering: pixelated; cursor: crosshair;
+    touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  @media (prefers-reduced-motion: no-preference) { :global(body.party) #sea { animation: party-hue 4s linear infinite; } }
   @keyframes party-hue { from { filter: hue-rotate(0deg) saturate(1.3); } to { filter: hue-rotate(360deg) saturate(1.3); } }
   :global(body.party) .name { animation: party-bounce 0.4s steps(2) infinite alternate; }
   @keyframes party-bounce { to { transform: translateY(-3px) rotate(-2deg); } }
   header {
     position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between;
     align-items: flex-start; padding: 16px 20px; pointer-events: none;
+    padding-top: max(16px, env(safe-area-inset-top)); padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right));
   }
   .left { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+  h1.name { margin: 0; font-weight: normal; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .name { font-size: 16px; background: rgba(4, 80, 92, 0.85); padding: 6px 12px; box-shadow: 3px 3px 0 #046f7d; }
 
   /* caja de pesca: tapa verde con asa, placa y cierre; al abrirla, bandeja con compartimentos */
@@ -247,9 +289,25 @@ import Arcade from './Arcade.astro';
     .current { font-size: 16px; }
     header { padding: 14px 12px; }
     .left { max-width: 100%; }
-    .right { position: absolute; top: 14px; right: 12px; flex-wrap: nowrap; max-width: none; }
+    .right { position: absolute; top: 14px; right: 12px; flex-wrap: nowrap; max-width: none; gap: 8px; }
+    #sound-btn { width: 36px; height: 30px; }
   }
 
+  /* menú de secciones: invisible hasta que recibe el foco del tabulador */
+  .skip { position: fixed; left: 20px; top: 12px; z-index: 50; transform: translateY(-200%); background: #fffaf0; color: #1d1410; padding: 12px 14px; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,30,40,.35); font: 14px/1.3 var(--sans); }
+  .skip:focus-within { transform: none; }
+  .skip p { margin: 0 0 8px; font-weight: 600; }
+  .skip ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .skip button { font: 600 14px/1 var(--sans); padding: 9px 12px; border: 0; border-radius: 999px; background: #e9f7f8; color: #03606d; cursor: pointer; }
+  .skip button:focus-visible { outline: 3px solid #11aec1; outline-offset: 2px; }
+  .right { display: flex; align-items: center; gap: 10px; }
+  #sound-btn {
+    pointer-events: auto; display: grid; place-items: center; width: 40px; height: 32px; padding: 0; border: 0; cursor: pointer;
+    color: #046f7d; background: #f5f1e8; box-shadow: 3px 3px 0 #046f7d;
+  }
+  #sound-btn:hover { background: #ffd166; }
+  #sound-btn:focus-visible { outline: 3px solid #ffd166; outline-offset: 3px; }
+  #sound-btn[aria-pressed='false'] .waves, #sound-btn[aria-pressed='true'] .mute { display: none; }
   .lang {
     pointer-events: auto; color: #046f7d; background: #f5f1e8; text-decoration: none;
     padding: 6px 12px; font-size: 14px; box-shadow: 3px 3px 0 #046f7d;
@@ -260,5 +318,5 @@ import Arcade from './Arcade.astro';
     position: fixed; left: 50%; top: 18px; transform: translateX(-50%); font: 600 14px/1.3 var(--sans);
     background: rgba(4, 80, 92, 0.85); padding: 8px 12px; text-align: center; max-width: 90vw;
   }
-  @media (prefers-reduced-motion: reduce) { #lure-panel { animation: none; } .lure-btn, #lure-menu button .icon { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { :global(body.party) .name { animation: none; } #lure-panel { animation: none; } .lure-btn, #lure-menu button .icon { transition: none; } }
 </style>
