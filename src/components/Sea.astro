@@ -132,8 +132,8 @@ import Arcade from './Arcade.astro';
   // ── huevos de Pascua ──
   const en = document.documentElement.lang === 'en';
   const EGG: Record<string, string> = en
-    ? { carp: 'The carp used Splash! …But nothing happened.', diver: 'A diver! I’m Open Water certified too 🤿', partyOn: '🎉 Party mode! Type “awesome” again to stop it', partyOff: 'Party’s over. Back to fishing.' }
-    : { carp: '¡La carpa usó Salpicadura! …No pasó nada.', diver: '¡Un buceador! Yo también tengo el Open Water 🤿', partyOn: '🎉 ¡Modo fiesta! Escribe «awesome» otra vez para pararlo', partyOff: 'Se acabó la fiesta. A pescar.' };
+    ? { carp: 'The carp used Splash! …But nothing happened.', partyOn: '🎉 Party mode! Type “awesome” again to stop it', partyOff: 'Party’s over. Back to fishing.' }
+    : { carp: '¡La carpa usó Salpicadura! …No pasó nada.', partyOn: '🎉 ¡Modo fiesta! Escribe «awesome» otra vez para pararlo', partyOff: 'Se acabó la fiesta. A pescar.' };
   const toastEl = document.getElementById('arcade-toast')!;
   let toastT = 0;
   const toast = (msg: string) => {

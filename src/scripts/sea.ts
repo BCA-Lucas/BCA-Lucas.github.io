@@ -142,24 +142,6 @@ const CARP = sprite([
   '....oooooo....oo',
 ], { o: OUT, R: '#b8321e', r: '#f06a2a', s: '#ffb04a', y: '#ffe2a8', w: '#ffffff', k: '#111111' });
 
-// Buceador visto desde arriba (se dibuja como sombra bajo el agua): brazos delante, botella, aletas
-const DIVER_FRAMES = [0, 1].map((f) => sprite([
-  '..a....a..',
-  '..a....a..',
-  '...a..a...',
-  '...bhhb...',
-  '...bhhb...',
-  '..bbttbb..',
-  '..bbttbb..',
-  '..bbttbb..',
-  '...bttb...',
-  '...b..b...',
-  '...b..b...',
-  f ? '..ff..f..' : '...f..ff.',
-  f ? '..ff..f..' : '...f..ff.',
-  f ? '.fff..f..' : '...f..fff',
-], { a: '#062a33', b: '#062a33', h: '#13414c', t: '#d9b23a', f: '#062a33' }));
-
 // Trucha que salta a por la mosca (mirando a la derecha)
 const TROUT = sprite([
   '....oooooo.....',
@@ -352,7 +334,6 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   // huevos de Pascua
   let boxTaps: number[] = [], boxShake = 0, carpHop = -1;
   let carp: { x: number; y: number; at: number } | null = null;
-  let diver: { x: number; y: number; dir: 1 | -1; kick: number } | null = null, nextDiver = 30 + Math.random() * 40;
   let smokeUntil = 0, nextSmokeAt = 14 + Math.random() * 16, lastPuff = 0;
   let puffs: { x: number; y: number; at: number }[] = [];
   let party = false;
@@ -610,33 +591,6 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   }
 
   // ── Huevos de Pascua ──
-  // Buceador: de vez en cuando cruza por debajo, con burbujas que suben
-  function drawDiver(dt: number) {
-    nextDiver -= dt;
-    if (!diver && nextDiver <= 0 && dockCache) {
-      const dir = Math.random() < 0.5 ? 1 : -1;
-      diver = { x: dir > 0 ? -16 : W + 16, y: 55 + Math.random() * Math.max(10, dockCache.platTop - 85), dir, kick: 0 };
-    }
-    if (!diver) return;
-    if (Math.random() < dt * 0.4) sfx('bubble');
-    diver.x += diver.dir * 14 * dt;
-    diver.y += Math.sin(now * 0.7) * 2 * dt;
-    diver.kick += dt * 3;
-    if (diver.x < -30 || diver.x > W + 30) { diver = null; nextDiver = 45 + Math.random() * 60; return; }
-    const fr = DIVER_FRAMES[Math.floor(diver.kick) % 2];
-    ctx.save();
-    ctx.globalAlpha = 0.78;
-    ctx.translate(Math.round(diver.x), Math.round(diver.y));
-    ctx.rotate(diver.dir > 0 ? Math.PI / 2 : -Math.PI / 2); // nada de lado: la cabeza va delante
-    ctx.drawImage(fr.c, -5, -7);
-    ctx.restore();
-    // burbujas: suben desde la cabeza y crecen al llegar arriba
-    for (let k = 0; k < 3; k++) {
-      const q = (now * 0.8 + k / 3) % 1;
-      const bx = diver.x + diver.dir * 6 + Math.sin(q * 9 + k) * 1.5 - diver.dir * q * 10, by = diver.y - q * 3;
-      ring(bx, by, 0.6 + q * 1.4, 0.6 + q * 1.4, 0.9 - q * 0.5);
-    }
-  }
   // Carpa: salta tres veces junto al muelle, cae de lado y se va
   function drawCarp() {
     if (!carp) return;
@@ -1164,7 +1118,6 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
         adapt(performance.now() - t0);
       }
       ctx.putImageData(img, 0, 0);
-      if (!reduced) drawDiver(dt);
       drawFish(reduced ? 0 : dt, t);
       drawRocks(t);
       dock(t);
@@ -1206,7 +1159,6 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       }
       return true;
     }
-    if (diver && Math.hypot(x - diver.x, y - diver.y) < 12) { egg('diver'); diver.dir = diver.dir > 0 ? 1 : -1; return true; }
     return false;
   }
 

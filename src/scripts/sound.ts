@@ -76,11 +76,10 @@ const SFX: Record<string, (p: number) => void> = {
   knock: () => { tone(150, 0.07, 'sine', 0.22, 90); noise(0.04, 'bandpass', 1800, 0.15, undefined, 3); },
   boing: () => { tone(260, 0.35, 'sine', 0.12, 520); tone(520, 0.3, 'sine', 0.06, 260, 0.18); },
   gull: () => { tone(1500, 0.16, 'triangle', 0.035, 950); tone(1450, 0.2, 'triangle', 0.03, 850, 0.2); },
-  bubble: () => { for (let i = 0; i < 3; i++) tone(380 + i * 120, 0.06, 'sine', 0.06, 900 + i * 150, i * 0.09); },
   party: () => { arp([392, 523, 659, 784, 1047], 0.06, 'square', 0.05); noise(0.4, 'highpass', 4000, 0.08); },
   ui: () => tone(660, 0.04, 'triangle', 0.05),
 };
-const MIN_GAP: Record<string, number> = { splash: 0.08, reelTick: 0.06, gull: 2, bubble: 0.6 };
+const MIN_GAP: Record<string, number> = { splash: 0.08, reelTick: 0.06, gull: 2 };
 
 export function play(n: string, p = 1) {
   if (!on || !ac || !SFX[n]) return;
