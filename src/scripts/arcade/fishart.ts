@@ -104,12 +104,17 @@ function sideFish(a: Art, seed: number): Sprite {
     let spread = hh * (0.28 + t * 0.85), notch = 0;
     if (a.tail === 'fork') notch = Math.max(0, t - 0.3) * hh * 1.1;
     else if (a.tail === 'lunate') { spread = hh * (0.2 + t * 1.25); notch = Math.max(0, t - 0.15) * hh * 1.5; }
-    else if (a.tail === 'round') spread = hh * (0.28 + Math.sin(Math.min(1, t * 1.3) * Math.PI * 0.75) * 0.6) * (t > 0.85 ? 1 - (t - 0.85) * 3 : 1);
+    else if (a.tail === 'round') {
+      // abanico: se abre desde el pedúnculo y el borde final es un arco
+      spread = hh * (0.26 + 0.42 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5));
+      if (t > 0.72) spread *= Math.sqrt(Math.max(0, 1 - ((t - 0.72) / 0.3) ** 2));
+    }
     else if (a.tail === 'pointed') spread = hh * 0.6 * Math.sin((1 - t * 0.9) * Math.PI * 0.5);
     else if (a.tail === 'tri') { spread = hh * (0.3 + t * 0.6); notch = t > 0.5 ? hh * 0.25 : 0; }
     for (let dy = -Math.ceil(spread); dy <= spread; dy++) {
       if (Math.abs(dy) < notch && !(a.tail === 'tri' && Math.abs(dy) < 2)) continue;
-      set(g, x, cy + dy, finR[(x + dy) % 4 === 0 ? 3 : 2]);
+      const ray = Math.abs(dy) / Math.max(1, spread) * 4;
+      set(g, x, cy + dy, finR[Math.abs(ray - Math.round(ray)) < 0.18 && t > 0.2 ? 1 : t > 0.75 ? 3 : 2]);
     }
   }
 
@@ -146,7 +151,7 @@ function sideFish(a: Art, seed: number): Sprite {
   eye(g, ex, ey, !!a.bigEye || L > 40);
   set(g, x0, Math.round(cy + hh * 0.1), shade(top, 0.4));
   if (a.teeth) for (let i = 0; i < 4; i++) set(g, x0 + 1 + i, Math.round(cy + hh * 0.15) + (i % 2), '#ffffff');
-  if (a.barbels) { seg(g, x0 + 1, cy + hh * 0.3, x0 - 0, cy + hh * 0.3 + 4, '#f2dcc8'); seg(g, x0 + 2, cy + hh * 0.3, x0 + 2, cy + hh * 0.3 + 4, '#f2dcc8'); }
+  if (a.barbels) { const by = Math.round(cy + hh * 0.35); set(g, x0 + 1, by + 1, '#f6e6c8'); set(g, x0, by + 2, '#f6e6c8'); set(g, x0 + 3, by + 1, '#f6e6c8'); set(g, x0 + 2, by + 2, '#f6e6c8'); }
   // farolillo del rape
   if (a.lure) {
     const lx = x0 + 4;
@@ -174,7 +179,11 @@ function flat(a: Art, seed: number): Sprite {
     set(g, x, y, c);
   }
   // cola pequeña
-  for (let x = Math.round(cx + L / 2 - 2); x < W - 1; x++) for (let dy = -2 - (x - (cx + L / 2 - 2)) * 0.5; dy <= 2 + (x - (cx + L / 2 - 2)) * 0.5; dy++) set(g, x, cy + dy, fr[2]);
+  const tx0 = Math.round(cx + L / 2 - 2);
+  for (let x = tx0; x < W - 1; x++) {
+    const k = x - tx0, w = 1.5 + k * 0.9 - (k > 3 ? (k - 3) * 0.6 : 0);
+    for (let dy = -w; dy <= w; dy++) set(g, x, cy + dy, fr[Math.abs(dy) % 2 < 1 ? 2 : 1]);
+  }
   // los dos ojos en el mismo lado
   eye(g, Math.round(cx - L * 0.3), Math.round(cy - R * 0.45), false);
   eye(g, Math.round(cx - L * 0.22), Math.round(cy - R * 0.1), false);
@@ -278,14 +287,25 @@ function squid(a: Art, seed: number): Sprite {
 }
 
 function cuttle(a: Art): Sprite {
-  const g = grid(38, 22), top = a.top ?? '#975', cy = 11;
-  for (let k = 0; k < 6; k++) for (let i = 0; i < 9; i++) set(g, 9 - i, cy + (k - 2.5) * 1.1 + Math.sin(i * 0.5 + k) * 0.8, shade(top, 1.05));
-  ellipse(g, 21, cy, 12, 6.5, (x, y, nx) => {
-    if (Math.abs(nx) > 0.0 && (y === cy - 6 || y === cy + 6)) return ramp(a.fin ?? '#eee');
-    return ramp(Math.sin(x * 1.3 + y * 0.4) > 0.55 ? shade(top, 0.6) : a.side ?? top);
+  const g = grid(40, 26), top = a.top ?? '#975', cx = 22, cy = 13, rx = 13, ry = 7;
+  const FIN = ramp(a.fin ?? '#eee');
+  // brazos cortos y gruesos hacia la izquierda
+  for (let k = 0; k < 5; k++) for (let i = 0; i < 8 - Math.abs(k - 2); i++) {
+    set(g, cx - rx + 2 - i, cy + (k - 2) * 1.2 + Math.sin(i * 0.6 + k) * 0.6, i > 4 ? shade(top, 1.2) : shade(top, 1.05));
+  }
+  // faldón: aleta fina y ondulada que rodea todo el manto
+  for (let y = 0; y < 26; y++) for (let x = 0; x < 40; x++) {
+    const nx = (x + 0.5 - cx) / (rx + 2.2), ny = (y + 0.5 - cy) / (ry + 2.2 + Math.sin(x * 0.9) * 0.5);
+    if (nx * nx + ny * ny <= 1 && nx > -0.9) set(g, x, y, FIN[(x % 3 === 0) ? 1 : 2]);
+  }
+  // manto con rayas de cebra suaves
+  ellipse(g, cx, cy, rx, ry, (x, y, nx, ny) => {
+    const z = Math.sin(x * 0.9 + ny * 3 + Math.sin(y * 0.7) * 0.8) > 0.5 && ny < 0.5;
+    return ramp(z ? shade(top, 0.7) : ny > 0.5 ? shade(a.side ?? top, 1.1) : a.side ?? top);
   });
-  for (let x = 10; x <= 32; x++) { set(g, x, cy - 7, shade(a.fin ?? '#eee', 0.95)); set(g, x, cy + 7, shade(a.fin ?? '#eee', 0.85)); }
-  eye(g, 11, cy - 2, true);
+  // ojo grande con pupila en W
+  disc(g, cx - rx + 4, cy - 2, 2, () => ['#d8d0b0', '#efe8cc', '#ffffff', '#ffffff']);
+  set(g, cx - rx + 3, cy - 2, '#111'); set(g, cx - rx + 4, cy - 1, '#111'); set(g, cx - rx + 5, cy - 2, '#111');
   outline(g, shade(top, 0.35));
   return toSprite(g);
 }
