@@ -315,8 +315,8 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   };
   type Dock = { c: HTMLCanvasElement; sh: Sprite; x: number; y: number; posts: [number, number][]; platTop: number; cx: number };
   let dockCache: Dock | null = null; // antes de resize(), que lo invalida
-  let lure: LureId = 'boya';
-  let nextLure: LureId = 'boya';
+  let lure: LureId = 'mosca'; // el primero de la caja
+  let nextLure: LureId = 'mosca';
   let now = 0;
   // Lanzamiento: idle → reel (recoger) → windup (caña atrás) → flight (vuelo) → land (chapoteo) → idle
   type Phase = 'idle' | 'reel' | 'windup' | 'flight' | 'land' | 'bite';

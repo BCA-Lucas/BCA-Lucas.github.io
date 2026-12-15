@@ -15,7 +15,7 @@ const t = {
       'Fuera de la pantalla hago mucho deporte y me escapo a la montaña siempre que puedo.',
       'Soy muy viajero: he recorrido <strong>China solo durante tres semanas</strong>, y pocas cosas enseñan tanto a resolver problemas como moverte por un país donde no entiendes ni los carteles.',
       'Toco la <strong>guitarra eléctrica</strong>, que se parece bastante a depurar: repetir el mismo fragmento hasta que deja de fallar.',
-      'Y amo el mar; tengo la <strong>licencia de submarinismo</strong>. Que esta web sea un mar no es casualidad.',
+      'Y amo el mar; tengo la licencia de submarinismo <strong>Open Water</strong>. Que esta web sea un mar no es casualidad.',
     ],
     facts: [
       ['Idiomas', 'Español (nativo) · Inglés C2 — <a href="https://www.efset.org/" target="_blank" rel="noopener noreferrer">EF SET</a> 73/100 · Francés (básico)'],
@@ -24,6 +24,12 @@ const t = {
       ['Fuera del trabajo', 'Deporte · Montaña · Viajes · Guitarra eléctrica · Submarinismo'],
     ],
     close: 'Cerrar',
+    gallery: 'Fotos de China',
+    trip: [
+      { src: '/viajes/china-arrozales.jpg', w: 1200, h: 900, alt: 'Lucas entre arrozales, con montañas kársticas al fondo', cap: 'Arrozales y montañas kársticas' },
+      { src: '/viajes/china-moto.jpg', w: 675, h: 1200, alt: 'Dos personas en moto por una carretera rural de China', cap: 'En moto por el campo' },
+      { video: '/viajes/xian.mp4', poster: '/viajes/xian-poster.jpg', w: 480, h: 854, alt: 'Vídeo llegando de noche a la estación de Xi’an Norte', cap: 'Llegando a Xi’an Norte, de noche' },
+    ],
   },
   en: {
     caught: 'You caught the fly',
@@ -36,7 +42,7 @@ const t = {
       'Away from the screen I do a lot of sport and head to the mountains whenever I can.',
       'I travel a lot: I spent <strong>three weeks travelling solo across China</strong>, and few things teach problem-solving like getting around a country where you cannot even read the signs.',
       'I play <strong>electric guitar</strong>, which is a lot like debugging: repeating the same passage until it stops failing.',
-      'And I love the sea; I am a <strong>certified scuba diver</strong>. This website being a sea is no accident.',
+      'And I love the sea; I am a certified <strong>Open Water</strong> scuba diver. This website being a sea is no accident.',
     ],
     facts: [
       ['Languages', 'Spanish (native) · English C2 — <a href="https://www.efset.org/" target="_blank" rel="noopener noreferrer">EF SET</a> 73/100 · French (basic)'],
@@ -45,6 +51,12 @@ const t = {
       ['Off the clock', 'Sport · Mountains · Travel · Electric guitar · Scuba diving'],
     ],
     close: 'Close',
+    gallery: 'Photos from China',
+    trip: [
+      { src: '/viajes/china-arrozales.jpg', w: 1200, h: 900, alt: 'Lucas among rice fields, with karst peaks behind', cap: 'Rice fields and karst peaks' },
+      { src: '/viajes/china-moto.jpg', w: 675, h: 1200, alt: 'Two people on a scooter on a rural road in China', cap: 'Scooter through the countryside' },
+      { video: '/viajes/xian.mp4', poster: '/viajes/xian-poster.jpg', w: 480, h: 854, alt: 'Video arriving at Xi’an North station at night', cap: 'Arriving at Xi’an North, at night' },
+    ],
   },
 }[lang];
 ---
@@ -56,13 +68,56 @@ const t = {
       <p class="role">{t.role}</p>
     </div>
   </div>
-  {t.body.map((p) => <p set:html={p} />)}
+  {t.body.slice(0, 4).map((p) => <p set:html={p} />)}
+  <ul class="trip" aria-label={t.gallery}>
+    {t.trip.map((m, i) => (
+      <li style={`--tilt:${[-2.5, 1.8, -1.2][i]}deg`}>
+        <button type="button" class="shot" data-src={m.src ?? ''} data-video={m.video ?? ''} data-alt={m.alt}>
+          {m.video
+            ? <video src={m.video} poster={m.poster} muted loop playsinline preload="none" aria-label={m.alt}></video>
+            : <img src={m.src} alt={m.alt} width={m.w} height={m.h} loading="lazy" decoding="async" />}
+          <span class="cap">{m.cap}</span>
+        </button>
+      </li>
+    ))}
+  </ul>
+  {t.body.slice(4).map((p) => <p set:html={p} />)}
   <dl>
     {t.facts.map(([k, v]) => (
       <div class="row"><dt>{k}</dt><dd set:html={v} /></div>
     ))}
   </dl>
 </Card>
+
+<dialog id="lightbox" aria-label={t.gallery}>
+  <button type="button" class="lb-close" aria-label={t.close}>×</button>
+  <img alt="" hidden />
+  <video muted loop playsinline controls hidden></video>
+</dialog>
+
+<script>
+  const about = document.getElementById('about') as HTMLDialogElement;
+  const lb = document.getElementById('lightbox') as HTMLDialogElement;
+  const lbImg = lb.querySelector('img')!, lbVid = lb.querySelector('video')!;
+  const thumbVid = about.querySelector<HTMLVideoElement>('.trip video');
+
+  // el vídeo de la miniatura solo se reproduce mientras "Sobre mí" está abierto
+  new MutationObserver(() => {
+    if (!thumbVid) return;
+    if (about.open) thumbVid.play().catch(() => {}); else thumbVid.pause();
+  }).observe(about, { attributes: true, attributeFilter: ['open'] });
+
+  about.querySelectorAll<HTMLButtonElement>('.shot').forEach((b) => b.addEventListener('click', () => {
+    const isVid = !!b.dataset.video;
+    lbImg.hidden = isVid; lbVid.hidden = !isVid;
+    if (isVid) { lbVid.src = b.dataset.video!; lbVid.play().catch(() => {}); }
+    else { lbImg.src = b.dataset.src!; lbImg.alt = b.dataset.alt!; }
+    lb.showModal();
+  }));
+  const closeLb = () => { lbVid.pause(); lb.close(); };
+  lb.addEventListener('click', (e) => { if (e.target !== lbVid) closeLb(); });
+  lb.addEventListener('cancel', () => lbVid.pause());
+</script>
 
 <style>
   .who { display: flex; align-items: center; gap: 16px; margin: 14px 0 18px; }
@@ -71,6 +126,34 @@ const t = {
   .name { font-size: 17px; font-weight: 600; color: #1d1410 !important; }
   .role { font-size: 14px !important; color: #6b5a4c !important; margin-top: 2px !important; }
   dl { margin-top: 16px; }
+
+  /* mini galería tipo polaroid */
+  .trip { list-style: none; padding: 0; margin: 4px 0 18px; display: grid; grid-template-columns: 1.35fr 0.8fr 0.8fr; gap: 12px; align-items: start; }
+  .trip li { transform: rotate(var(--tilt)); transition: transform 0.2s ease; }
+  .trip li:hover { transform: rotate(0deg) scale(1.03); }
+  .shot {
+    display: block; width: 100%; padding: 6px 6px 0; border: 0; cursor: zoom-in; text-align: left; font: inherit;
+    background: #fff; box-shadow: 0 6px 16px rgba(29, 20, 16, 0.18), 0 0 0 1px rgba(29, 20, 16, 0.06); border-radius: 3px;
+  }
+  .shot img, .shot video { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 1px; background: #eee; }
+  .trip li:first-child .shot img { aspect-ratio: 4 / 3; object-position: 30% 50%; }
+  .cap { display: block; padding: 6px 2px 8px; font-size: 11px; line-height: 1.3; color: #6b5a4c; }
+  @media (max-width: 480px) { .trip { grid-template-columns: 1fr 1fr; } .trip li:first-child { grid-column: 1 / -1; } }
+  @media (prefers-reduced-motion: reduce) { .trip li { transition: none; } }
+</style>
+
+<style is:global>
+  dialog#lightbox {
+    margin: auto; padding: 0; border: 0; background: transparent; max-width: 92vw; max-height: 92vh; overflow: visible;
+  }
+  dialog#lightbox::backdrop { background: rgba(4, 20, 26, 0.85); }
+  dialog#lightbox [hidden] { display: none !important; }
+  dialog#lightbox img, dialog#lightbox video { display: block; max-width: 92vw; max-height: 88vh; border-radius: 6px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+  dialog#lightbox[open] { animation: card-pop 0.3s cubic-bezier(0.2, 0.9, 0.25, 1.15); }
+  dialog#lightbox .lb-close {
+    position: absolute; top: -14px; right: -14px; width: 36px; height: 36px; border-radius: 50%; border: 0;
+    background: #fffaf0; color: #1d1410; font-size: 22px; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  }
 </style>
 
 <style is:global>
