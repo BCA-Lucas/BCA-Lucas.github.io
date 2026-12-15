@@ -38,7 +38,7 @@ function small(id: LureKey): Sprite {
 // ── textos ──
 const T = {
   es: {
-    enter: 'Modo arcade', exit: 'Salir del arcade', shop: 'Tienda', book: 'Cuaderno',
+    enter: 'Modo arcade', exit: 'Salir del arcade', enterS: 'Arcade', exitS: 'Salir', shop: 'Tienda', book: 'Cuaderno',
     hintIdle: 'Haz clic en el agua para lanzar (o pulsa Espacio)', wait: 'Espera la picada…', zone: 'Zona', rocks: 'junto a rocas',
     hook: '¡Ahora! Haz clic', fight: 'Mantén pulsado para recoger · suelta cuando tire', run: '¡Tira fuerte! Suelta', early: 'Demasiado pronto: espera al «!»',
     missed: 'Se ha escapado. Haz clic en cuanto veas el «!»', lost: 'Se ha soltado…', snap: '¡Sedal roto! Suelta cuando el pez tire',
@@ -50,7 +50,7 @@ const T = {
     bottleMsg: (n: string, z: string, r: boolean, l: string) => `«La ${n.toLowerCase()} vive ${z}${r ? ', junto a las rocas' : ''}. Prueba con ${l.toLowerCase()}.»`,
   },
   en: {
-    enter: 'Arcade mode', exit: 'Exit arcade', shop: 'Shop', book: 'Logbook',
+    enter: 'Arcade mode', exit: 'Exit arcade', enterS: 'Arcade', exitS: 'Exit', shop: 'Shop', book: 'Logbook',
     hintIdle: 'Click the water to cast (or press Space)', wait: 'Wait for the bite…', zone: 'Zone', rocks: 'by the rocks',
     hook: 'Now! Click', fight: 'Hold to reel in · let go when it pulls', run: 'It’s pulling! Let go', early: 'Too early: wait for the “!”',
     missed: 'It got away. Click as soon as you see the “!”', lost: 'It slipped off…', snap: 'Line snapped! Let go when the fish pulls',
@@ -374,7 +374,7 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
     on = true; save = load();
     document.body.classList.add('arcade');
     hud.hidden = false;
-    modeBtn.textContent = t.exit; modeBtn.setAttribute('aria-pressed', 'true');
+    modeBtn.innerHTML = `<span class="l">${t.exit}</span><span class="s">${t.exitS}</span>`; modeBtn.setAttribute('aria-pressed', 'true');
     sea.setMode('arcade');
     sea.setArcadeLure(small(save.lure));
     renderHud();
@@ -385,7 +385,7 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
     fightEl.hidden = true; catchEl.hidden = true; st = 'idle';
     document.body.classList.remove('arcade', 'a-fighting');
     hud.hidden = true;
-    modeBtn.textContent = t.enter; modeBtn.setAttribute('aria-pressed', 'false');
+    modeBtn.innerHTML = `<span class="l">${t.enter}</span><span class="s">${t.enterS}</span>`; modeBtn.setAttribute('aria-pressed', 'false');
     sea.setMode('portfolio');
     say(hintPortfolio);
   }
