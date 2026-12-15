@@ -8,6 +8,7 @@ const t = {
     switch: 'EN', href: '/en/', label: 'Read in English',
     arcade: 'Modo arcade',
     lureLabel: 'Señuelo', menuLabel: 'Elegir señuelo', catches: 'pesca', box: 'Caja de señuelos', tip: 'o haz clic en el agua para lanzar',
+    all: 'Ver todo sin pescar', how: '¿Cómo está hecha?', howShort: 'Cómo está hecha', wk: 'Worker', wkMain: 'Hilo principal', wkRows: 'filas', wkHide: 'Ocultar workers', wkNote: 'Cada franja la calcula un hilo distinto',
     skip: 'Ir directamente a una sección', soundOn: 'Activar sonido', soundOff: 'Silenciar', tagline: 'Seguridad ofensiva + IA aplicada',
   },
   en: {
@@ -15,6 +16,7 @@ const t = {
     switch: 'ES', href: '/', label: 'Leer en español',
     arcade: 'Arcade mode',
     lureLabel: 'Lure', menuLabel: 'Choose a lure', catches: 'catches', box: 'Tackle box', tip: 'or click the water to cast',
+    all: 'See everything, no fishing', how: 'How is it made?', howShort: 'How it’s made', wk: 'Worker', wkMain: 'Main thread', wkRows: 'rows', wkHide: 'Hide workers', wkNote: 'Each band is computed by a different thread',
     skip: 'Jump straight to a section', soundOn: 'Turn sound on', soundOff: 'Mute', tagline: 'Offensive security + applied AI',
   },
 }[lang];
@@ -32,11 +34,17 @@ import Projects from './Projects.astro';
 import Security from './Security.astro';
 import Stack from './Stack.astro';
 import Arcade from './Arcade.astro';
+import HowMade from './HowMade.astro';
+import AllView from './AllView.astro';
 ---
 <canvas id="sea" aria-hidden="true"></canvas>
 <nav class="skip" aria-label={t.skip}>
   <p>{t.skip}</p>
-  <ul>{lures.map((l) => <li><button type="button" data-open={l.id}>{l.catch.replace(' (caza bugs)', '').replace(' (eats bugs)', '')}</button></li>)}</ul>
+  <ul>
+    <li><button type="button" data-all>{t.all}</button></li>
+    {lures.map((l) => <li><button type="button" data-open={l.id}>{l.catch.replace(' (caza bugs)', '').replace(' (eats bugs)', '')}</button></li>)}
+    <li><button type="button" data-open="howmade">{t.howShort}</button></li>
+  </ul>
 </nav>
 <header>
   <div class="left">
@@ -65,6 +73,10 @@ import Arcade from './Arcade.astro';
       <p class="box-tip">{t.tip}</p>
       </div>
     </div>
+    <div class="shortcuts">
+      <button type="button" class="see-all" data-all>{t.all} <span aria-hidden="true">→</span></button>
+      <button type="button" class="how" data-open="howmade">{t.how}</button>
+    </div>
     <div id="arcade-slot"></div>
   </div>
   <div class="right">
@@ -85,13 +97,20 @@ import Arcade from './Arcade.astro';
 <Projects lang={lang} />
 <Security lang={lang} />
 <Stack lang={lang} />
+<HowMade lang={lang} />
+<AllView lang={lang} />
 <Arcade lang={lang} />
+<div id="workers" hidden data-wk={t.wk} data-main={t.wkMain} data-rows={t.wkRows}>
+  <div class="wk-bands"></div>
+  <div class="wk-bar"><span>{t.wkNote}</span><button type="button">{t.wkHide}</button></div>
+</div>
 
 <script>
   import { startSea, type LureId, type ArcadeHooks } from '../scripts/sea';
   import { paintLureHD } from '../scripts/pixel';
   import { initArcade } from '../scripts/arcade/game';
   import { setSound, soundOn, soundSaved, play } from '../scripts/sound';
+  import { initAnalytics } from '../scripts/analytics';
 
   const arcade = {} as ArcadeHooks; // se rellena cuando existe el juego
   const sea = startSea(document.getElementById('sea') as HTMLCanvasElement, {
@@ -126,8 +145,29 @@ import Arcade from './Arcade.astro';
   }
 
   // ── acceso directo a las secciones (teclado y lector de pantalla) ──
-  document.querySelectorAll<HTMLButtonElement>('.skip [data-open]').forEach((b) =>
-    b.addEventListener('click', () => window.dispatchEvent(new CustomEvent('lure:catch', { detail: { lure: b.dataset.open } }))));
+  document.querySelectorAll<HTMLButtonElement>('[data-open]').forEach((b) =>
+    b.addEventListener('click', () => window.dispatchEvent(new CustomEvent('lure:catch', { detail: { lure: b.dataset.open, via: b.closest('.skip') ? 'teclado' : 'boton' } }))));
+  document.querySelectorAll<HTMLButtonElement>('[data-all]').forEach((b) =>
+    b.addEventListener('click', () => window.dispatchEvent(new CustomEvent('view:all'))));
+
+  // ── demo de «Cómo está hecha»: franjas de cada worker sobre el mar, con su coste ──
+  const wk = document.getElementById('workers')!;
+  const wkBands = wk.querySelector<HTMLElement>('.wk-bands')!;
+  const WK_COL = ['#ff5d8f', '#ffd166', '#7ee081', '#b388ff'];
+  let wkTimer = 0;
+  const wkPaint = () => {
+    const info = sea.workers();
+    const rows = info.bands.length ? info.bands : [{ y0: 0, y1: innerHeight, ms: info.main ?? 0 }];
+    wkBands.innerHTML = rows.map((b, i) => `<div style="top:${b.y0}px;height:${b.y1 - b.y0}px;--c:${WK_COL[i % 4]}">
+      <b>${info.bands.length ? `${wk.dataset.wk} ${i + 1}` : wk.dataset.main}</b> · ${b.ms.toFixed(1)} ms · ${info.w}×${Math.round((b.y1 - b.y0) / info.px)} px</div>`).join('');
+  };
+  const wkShow = (on: boolean) => {
+    wk.hidden = !on; clearInterval(wkTimer);
+    if (on) { wkPaint(); wkTimer = window.setInterval(wkPaint, 500); }
+  };
+  window.addEventListener('sea:workers', () => wkShow(true));
+  wk.querySelector('button')!.addEventListener('click', () => wkShow(false));
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !wk.hidden) wkShow(false); });
 
   // ── huevos de Pascua ──
   const en = document.documentElement.lang === 'en';
@@ -154,6 +194,8 @@ import Arcade from './Arcade.astro';
       toast(party ? EGG.partyOn : EGG.partyOff);
     }
   });
+
+  initAnalytics();
 
   const btn = document.querySelector<HTMLButtonElement>('.lure-btn')!;
   const panel = document.getElementById('lure-panel')!;
@@ -301,6 +343,30 @@ import Arcade from './Arcade.astro';
   .skip button { font: 600 14px/1 var(--sans); padding: 9px 12px; border: 0; border-radius: 999px; background: #e9f7f8; color: #03606d; cursor: pointer; }
   .skip button:focus-visible { outline: 3px solid #11aec1; outline-offset: 2px; }
   .right { display: flex; align-items: center; gap: 10px; }
+  /* atajos bajo la caja */
+  .shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 4px; pointer-events: auto; }
+  .lures.open ~ .shortcuts { visibility: hidden; }
+  .see-all {
+    font: 600 14px/1 var(--sans); padding: 10px 14px; border: 0; cursor: pointer; color: #3a2416; background: #f5f1e8; box-shadow: 3px 3px 0 #046f7d;
+  }
+  .see-all:hover { background: #ffd166; }
+  .how { font: 600 13px/1 var(--sans); padding: 8px 4px; border: 0; background: none; color: #f5f1e8; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-shadow: 0 1px 2px rgba(0,40,50,.7); }
+  .see-all:focus-visible, .how:focus-visible { outline: 3px solid #ffd166; outline-offset: 3px; }
+  :global(body.arcade) .shortcuts { display: none; }
+  /* demo de workers */
+  #workers { position: fixed; inset: 0; pointer-events: none; z-index: 5; font: 600 12px/1.2 var(--sans); }
+  #workers :global(.wk-bands > div) {
+    position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--c) 18%, transparent);
+    border-top: 2px dashed var(--c); display: flex; align-items: flex-start; justify-content: flex-end; padding: 6px 12px;
+  }
+  #workers :global(.wk-bands b) { color: var(--c); }
+  #workers :global(.wk-bands > div) { color: #fff; text-shadow: 0 1px 2px #000; }
+  #workers :global(.wk-bands > div:first-child) { padding-top: 64px; }
+  #workers .wk-bar {
+    position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; white-space: nowrap;
+    background: rgba(4, 50, 58, 0.92); padding: 8px 8px 8px 14px; border-radius: 999px; pointer-events: auto; color: #f5f1e8;
+  }
+  #workers .wk-bar button { font: 600 12px/1 var(--sans); padding: 8px 12px; border: 0; border-radius: 999px; background: #ffd166; color: #3a2416; cursor: pointer; }
   #sound-btn {
     pointer-events: auto; display: grid; place-items: center; width: 40px; height: 32px; padding: 0; border: 0; cursor: pointer;
     color: #046f7d; background: #f5f1e8; box-shadow: 3px 3px 0 #046f7d;

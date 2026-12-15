@@ -1,6 +1,7 @@
 ---
 import '@fontsource/silkscreen/latin-400.css';
 import fontUrl from '@fontsource/silkscreen/files/silkscreen-latin-400-normal.woff2?url';
+import { GOATCOUNTER } from '../config';
 interface Props { lang: 'es' | 'en'; title: string; description: string }
 const { lang, title, description } = Astro.props;
 ---
@@ -16,6 +17,7 @@ const { lang, title, description } = Astro.props;
     <meta name="theme-color" content="#11aec1" />
     <link rel="alternate" hreflang="es" href="https://bca-lucas.github.io/" />
     <link rel="alternate" hreflang="en" href="https://bca-lucas.github.io/en/" />
+    {GOATCOUNTER && <script is:inline async data-goatcounter={`https://${GOATCOUNTER}.goatcounter.com/count`} src="https://gc.zgo.at/count.js"></script>}
   </head>
   <body>
     <slot />

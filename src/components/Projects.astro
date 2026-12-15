@@ -151,6 +151,8 @@ const list = projects[lang];
     setMode('one');
   });
 
+  window.addEventListener('view:all', () => setMode('all'));
+
   dlg.querySelector('.again')!.addEventListener('click', () => {
     dlg.close();
     window.dispatchEvent(new CustomEvent('lure:recast'));

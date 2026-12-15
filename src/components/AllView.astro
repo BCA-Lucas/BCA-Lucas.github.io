@@ -1,0 +1,89 @@
+---
+// «Ver todo sin pescar»: una sola página con todas las fichas seguidas, para quien tiene prisa.
+// No duplica contenido: al abrirse mueve aquí las tarjetas de cada ficha y al cerrarse las devuelve.
+interface Props { lang: 'es' | 'en' }
+const { lang } = Astro.props;
+const t = {
+  es: { back: 'Volver al mar', label: 'Todo sobre Lucas', nav: 'Secciones', tagline: 'Seguridad ofensiva + IA aplicada',
+    sections: [['about', 'Sobre mí'], ['projects', 'Proyectos'], ['security', 'Seguridad'], ['stack', 'Stack'], ['contact', 'Contacto'], ['howmade', 'Cómo está hecha']] },
+  en: { back: 'Back to the sea', label: 'Everything about Lucas', nav: 'Sections', tagline: 'Offensive security + applied AI',
+    sections: [['about', 'About me'], ['projects', 'Projects'], ['security', 'Security'], ['stack', 'Stack'], ['contact', 'Contact'], ['howmade', 'How it’s made']] },
+}[lang];
+---
+<dialog id="all-view" aria-label={t.label}>
+  <div class="av-bar">
+    <div class="av-id"><b>Lucas Berrio</b><span>{t.tagline}</span></div>
+    <nav aria-label={t.nav}>{t.sections.map(([id, name]) => <a href={`#av-${id}`}>{name}</a>)}</nav>
+    <button type="button" class="av-back">{t.back}</button>
+  </div>
+  <div class="av-body catch-card">
+    {t.sections.map(([id]) => <section id={`av-${id}`} data-card={id}></section>)}
+  </div>
+</dialog>
+
+<script>
+  const dlg = document.getElementById('all-view') as HTMLDialogElement;
+  const slots = [...dlg.querySelectorAll<HTMLElement>('section[data-card]')];
+  const home = new Map<HTMLElement, HTMLElement>(); // tarjeta → su <dialog> de origen
+
+  window.addEventListener('view:all', () => {
+    document.querySelectorAll<HTMLDialogElement>('dialog.catch-card[open]').forEach((d) => d.close());
+    for (const s of slots) {
+      const src = document.getElementById(s.dataset.card!) as HTMLDialogElement | null;
+      const card = src?.querySelector<HTMLElement>('.card');
+      if (!card) continue;
+      home.set(card, src!);
+      s.append(card);
+    }
+    dlg.showModal();
+    dlg.querySelector('.av-body')!.scrollTop = 0;
+  });
+  dlg.addEventListener('close', () => { for (const [card, src] of home) src.append(card); home.clear(); });
+  dlg.querySelector('.av-back')!.addEventListener('click', () => dlg.close());
+  // los enlaces de la barra desplazan dentro del diálogo, sin tocar la URL
+  dlg.querySelectorAll<HTMLAnchorElement>('nav a').forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    dlg.querySelector(a.getAttribute('href')!)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }));
+</script>
+
+<style is:global>
+  dialog#all-view {
+    width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+    background: #f6efe2; color: #1d1410; font-family: var(--sans);
+  }
+  dialog#all-view[open] { display: flex; flex-direction: column; }
+  dialog#all-view::backdrop { background: rgba(2, 40, 50, 0.6); }
+  #all-view .av-bar {
+    display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap; padding: 12px max(20px, env(safe-area-inset-left));
+    background: #04505c; color: #f5f1e8; box-shadow: 0 4px 0 #046f7d;
+  }
+  #all-view .av-id { display: flex; flex-direction: column; }
+  #all-view .av-id b { font: normal 16px/1.2 'Silkscreen', monospace; letter-spacing: 0.04em; }
+  #all-view .av-id span { font-size: 12px; opacity: 0.8; }
+  #all-view nav { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+  #all-view nav a {
+    font: 600 13px/1 var(--sans); color: #f5f1e8; text-decoration: none; padding: 8px 11px; border-radius: 999px; background: rgba(255,255,255,0.1);
+  }
+  #all-view nav a:hover { background: rgba(255,255,255,0.22); }
+  #all-view .av-back {
+    font: normal 13px/1 'Silkscreen', monospace; padding: 9px 12px; border: 0; cursor: pointer; color: #3a2416; background: #ffd166; box-shadow: 3px 3px 0 #a8761f;
+  }
+  #all-view .av-back:hover { background: #ffe08a; }
+  #all-view a:focus-visible, #all-view button:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
+  #all-view .av-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 48px; }
+  #all-view section { max-width: 720px; margin: 0 auto; scroll-margin-top: 12px; }
+  /* las tarjetas, dentro de la página larga: sin ventana propia */
+  #all-view .card {
+    max-height: none; overflow: visible; margin: 20px 0; box-shadow: 0 1px 0 rgba(58,36,22,0.08), 0 8px 24px rgba(0,30,40,0.08);
+  }
+  #all-view .card > .x, #all-view .card > .eyebrow, #all-view .card footer { display: none; }
+  @media (max-width: 600px) {
+    #all-view .av-bar { padding: 10px 12px; }
+    #all-view .av-id span { display: none; }
+    #all-view nav { order: 3; flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    #all-view nav a { white-space: nowrap; }
+    #all-view .av-back { margin-left: auto; }
+    #all-view .av-body { padding: 4px 8px 40px; }
+  }
+</style>

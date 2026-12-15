@@ -37,6 +37,15 @@ Botón «Modo arcade» arriba a la derecha. Convierte el portfolio en un juego d
 - **Cuaderno de pesca** con siluetas, récords y pistas. El progreso se guarda en `localStorage`.
 - Se puede jugar con teclado: Espacio lanza, engancha y recoge; Enter cierra la captura.
 
+## Sin pescar
+
+- **Ver todo sin pescar**: botón bajo la caja que abre una página larga con todas las fichas seguidas (no duplica contenido: mueve las tarjetas y las devuelve al cerrar).
+- **¿Cómo está hecha?**: ficha técnica de la web, con una demo que pinta sobre el mar la franja que calcula cada worker y lo que tarda.
+
+## Analítica
+
+GoatCounter, sin cookies y desactivada por defecto. Para activarla, pon el código de tu cuenta en `src/config.ts` (`GOATCOUNTER`). Además de las visitas cuenta como eventos qué secciones se abren y cómo (pescando, botón o teclado), «Ver todo», el modo arcade, la demo de workers y los huevos de Pascua.
+
 ## Sonido y accesibilidad
 
 - **Sonido opcional**, apagado por defecto (botón del altavoz). Todo se sintetiza con Web Audio en `src/scripts/sound.ts`, sin archivos: olas, carrete, chapoteos, picada, capturas y monedas. Recuerda la preferencia.

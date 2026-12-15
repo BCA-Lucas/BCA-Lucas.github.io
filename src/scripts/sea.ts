@@ -316,7 +316,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   const waterSeed = Math.floor(Math.random() * 1e9);
   const localWater = createWater(waterSeed); // respaldo y primer fotograma inmediato
   // varios workers, cada uno pinta una franja horizontal; juntos llegan a 24 fps también en pantallas grandes
-  type Band = { w: Worker; y0: number; y1: number; buf: ArrayBuffer | null };
+  type Band = { w: Worker; y0: number; y1: number; buf: ArrayBuffer | null; cost: number };
   let bands: Band[] = [];
   let pending = 0, gen = 0, jobCost = 0;
   let lure: LureId = 'mosca'; // el primero de la caja
@@ -460,11 +460,11 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       for (let i = 0; i < n; i++) {
         const w = new Worker(new URL('./water.worker.ts', import.meta.url), { type: 'module' });
         w.postMessage({ type: 'init', seed: waterSeed, W, H });
-        const bd: Band = { w, y0: 0, y1: 0, buf: null };
+        const bd: Band = { w, y0: 0, y1: 0, buf: null, cost: 0 };
         w.onmessage = (e) => {
           const m = e.data;
           if (m.gen !== gen) return; // de antes de un resize
-          bd.buf = m.buf;
+          bd.buf = m.buf; bd.cost += (m.cost - bd.cost) * 0.2;
           jobCost = Math.max(jobCost, m.cost);
           if (--pending === 0) {
             // franjas completas del mismo instante: se vuelcan juntas, sin cortes
@@ -1181,6 +1181,10 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   return {
+    /** Para la demo de «Cómo está hecha»: qué franja de pantalla pinta cada worker y cuánto tarda. */
+    workers() {
+      return { px: PX, w: W, h: H, bands: bands.map((b) => ({ y0: b.y0 * PX, y1: b.y1 * PX, ms: b.cost })), main: bands.length ? null : waterCost };
+    },
     setParty(on: boolean) { party = on; if (!on) confetti = []; },
     setMode(m: 'portfolio' | 'arcade') {
       mode = m; fightV = null; jumpV = null; aLure = null;
