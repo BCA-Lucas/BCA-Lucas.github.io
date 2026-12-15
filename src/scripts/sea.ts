@@ -327,6 +327,8 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     }
     return deck.pop()!;
   };
+  type Dock = { c: HTMLCanvasElement; sh: Sprite; x: number; y: number; posts: [number, number][]; platTop: number; cx: number };
+  let dockCache: Dock | null = null; // antes de resize(), que lo invalida
   let lure: LureId = 'boya';
   let nextLure: LureId = 'boya';
   let now = 0;
@@ -388,6 +390,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     canvas.height = H;
     ctx.imageSmoothingEnabled = false;
     spot = null;
+    dockCache = null;
     phase = 'idle';
     img = ctx.createImageData(W, H);
     buf = new Uint32Array(img.data.buffer);
@@ -522,42 +525,93 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     }
   }
 
+  // ── Muelle: forma de T, se dibuja una vez y se guarda; solo se animan las ondas ──
+  const WOOD = { hi: '#d4a06a', mid: '#b07a46', lo: '#8a5a32', gap: '#3a2416', beam: '#6e4526', beamHi: '#9a6a3e', nail: '#e6d6b4' };
+
+  function buildDock(): Dock {
+    const walkW = 26, platW = 54, platH = 26, walkLen = 56;
+    const w = platW + 8, h = platH + walkLen + 6;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d')!;
+    const R = (x: number, y: number, ww: number, hh: number, col: string) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); };
+    const ox = 4; // margen para que los pilotes sobresalgan
+    const platX = ox, walkX = ox + (platW - walkW) / 2;
+
+    // tablones con juntas alternas
+    const planks = (x: number, y0: number, ww: number, hh: number, seams: number[]) => {
+      for (let y = y0, i = 0; y < y0 + hh; y += 4, i++) {
+        R(x, y, ww, 3, WOOD.mid);
+        R(x, y, ww, 1, WOOD.hi);
+        R(x, y + 3, ww, 1, WOOD.gap);
+        const sx = seams[i % seams.length];
+        R(x + sx, y, 1, 3, WOOD.lo);
+      }
+    };
+    planks(walkX, platH, walkW, walkLen + 6, [9, 17]);
+    planks(platX, 0, platW, platH, [18, 36, 27]);
+
+    // vigas laterales con borde de luz y clavos
+    const beam = (x: number, y: number, hh: number) => { R(x, y, 2, hh, WOOD.beam); R(x, y, 1, hh, WOOD.beamHi); };
+    beam(walkX - 2, platH, walkLen + 6); beam(walkX + walkW, platH, walkLen + 6);
+    beam(platX - 2, 0, platH); beam(platX + platW, 0, platH);
+    R(platX - 2, 0, platW + 4, 2, WOOD.beam); R(platX - 2, 0, platW + 4, 1, WOOD.beamHi); // borde frontal
+    R(platX - 2, platH - 1, platW + 4, 2, WOOD.beam);
+    for (let y = platH + 2; y < h; y += 4) { R(walkX + 1, y, 1, 1, WOOD.nail); R(walkX + walkW - 2, y, 1, 1, WOOD.nail); }
+    for (let y = 3; y < platH - 2; y += 4) { R(platX + 1, y, 1, 1, WOOD.nail); R(platX + platW - 2, y, 1, 1, WOOD.nail); }
+
+    // pilotes redondos (vistos desde arriba): 6×6 con anillos
+    const posts: [number, number][] = [
+      [platX - 4, -2], [platX + platW - 2, -2], [platX - 4, platH - 5], [platX + platW - 2, platH - 5],
+    ];
+    for (let y = platH + 14; y < h - 2; y += 18) posts.push([walkX - 4, y], [walkX + walkW - 2, y]);
+    const post = (x: number, y: number) => {
+      R(x + 1, y, 4, 6, '#2e1c10'); R(x, y + 1, 6, 4, '#2e1c10');
+      R(x + 1, y + 1, 4, 4, '#7a4f2a');
+      R(x + 2, y + 1, 2, 1, '#a8733f'); R(x + 1, y + 2, 1, 2, '#a8733f');
+      R(x + 2, y + 2, 2, 2, '#5a3a22'); R(x + 3, y + 3, 1, 1, '#a8733f');
+    };
+    posts.forEach(([x, y]) => post(x, y + 2));
+
+    // cabo enrollado en un pilote trasero
+    const [rx, ry] = posts[2];
+    const rope = '#e8d9b0', ropeLo = '#b8a578';
+    [[-1, 1], [-1, 2], [-1, 3], [-1, 4], [0, 0], [0, 6], [1, -1], [2, -1], [3, -1], [4, -1], [5, 0], [6, 1], [6, 2], [6, 3], [6, 4], [5, 6], [1, 7], [2, 7], [3, 7], [4, 7]]
+      .forEach(([dx, dy], i) => R(rx + dx, ry + 2 + dy, 1, 1, i % 3 ? rope : ropeLo));
+    R(rx + 6, ry + 9, 1, 1, rope); R(rx + 7, ry + 10, 1, 1, ropeLo); R(rx + 8, ry + 10, 1, 1, rope); // cabo suelto
+
+    // caja de aparejos (izquierda) y cubo con un pez (derecha)
+    const bx = platX + 5, by = 13;
+    R(bx, by, 10, 7, '#1f3b2c'); R(bx + 1, by + 1, 8, 5, '#3f7a52'); R(bx + 1, by + 1, 8, 1, '#5fa070');
+    R(bx + 1, by + 3, 8, 1, '#1f3b2c'); R(bx + 4, by + 2, 2, 2, '#e8b33a'); // cierre
+    R(bx + 3, by - 1, 4, 1, '#1f3b2c'); // asa
+    const kx = platX + platW - 14, ky = 12;
+    R(kx + 1, ky, 6, 8, '#3a4248'); R(kx, ky + 1, 8, 6, '#3a4248');
+    R(kx + 1, ky + 1, 6, 6, '#8d99a3'); R(kx + 2, ky + 2, 4, 4, '#2b6f86');
+    R(kx + 2, ky + 3, 3, 1, '#c9d8b0'); R(kx + 5, ky + 2, 1, 1, '#c9d8b0'); R(kx + 5, ky + 4, 1, 1, '#c9d8b0'); // pez dentro
+    R(kx + 1, ky + 1, 6, 1, '#b8c3cc');
+
+    const x = Math.floor(W / 2 - w / 2), y = H - h + 6;
+    const sh = silhouette({ w, h, c }, 'rgba(3,70,84,0.55)');
+    return { c, sh, x, y, posts: posts.map(([px, py]) => [x + px + 3, y + py + 5]), platTop: y, cx: x + ox + platW / 2 };
+  }
+
   function dock(t: number) {
-    const dw = 34, dh = 62;
-    const dx = Math.floor(W / 2 - dw / 2), top = H - dh;
-    // sombra del muelle sobre el agua
-    rect(dx + 3, top + 3, dw, dh, 'rgba(3,70,84,0.5)');
-    // postes con ondas
-    const posts: [number, number][] = [];
-    for (let py = top + 2; py < H + 6; py += 16) posts.push([dx - 2, py], [dx + dw - 2, py]);
-    for (const [px, py] of posts) {
-      const p = (t * 0.9 + py * 0.05) % 1;
-      ring(px + 2, py + 2, 3 + p * 3, 2 + p * 2, 0.7 * (1 - p));
-      rect(px, py, 4, 4, '#3a2416');
-      rect(px + 1, py, 2, 1, '#6b4429');
+    if (!dockCache) dockCache = buildDock();
+    const D = dockCache;
+    const top = D.platTop;
+    // sombra del muelle sobre el agua (silueta desplazada)
+    ctx.drawImage(D.sh.c, D.x + 3, D.y + 3);
+    // ondas alrededor de los pilotes
+    for (const [px, py] of D.posts) {
+      const p = (t * 0.8 + py * 0.05) % 1;
+      ring(px, py, 4 + p * 4, 3 + p * 3, 0.75 * (1 - p));
+      ring(px, py, 4, 3, 0.5);
     }
-    // tablones: cada uno con su tono, veta, borde iluminado y clavos
-    const tones = [['#a87545', '#8e5f36', '#6a4426'], ['#9c6b3f', '#845731', '#633f22'], ['#b07d4c', '#93633a', '#6e4829']];
-    let i = 0;
-    for (let py = top; py < H; py += 5, i++) {
-      const [hi, mid, lo] = tones[Math.floor(hash(i, 3, 9) * 3)];
-      rect(dx, py, dw, 4, mid);
-      rect(dx, py, dw, 1, hi);
-      rect(dx, py + 3, dw, 1, lo);
-      rect(dx, py + 4, dw, 1, '#2e1c10');
-      // veta
-      const vx = dx + 3 + Math.floor(hash(i, 7, 9) * (dw - 12));
-      rect(vx, py + 2, 5 + Math.floor(hash(i, 8, 9) * 5), 1, lo);
-      // clavos
-      put(dx + 2, py + 2, '#d8c9a8');
-      put(dx + dw - 3, py + 2, '#d8c9a8');
-    }
-    // vigas laterales
-    rect(dx - 1, top, 1, dh, '#2e1c10');
-    rect(dx + dw, top, 1, dh, '#2e1c10');
+    ctx.drawImage(D.c, D.x, D.y);
 
     // pescador al final del muelle
-    const fx = Math.floor(W / 2 - FISHER.w / 2), fy = top - 6;
+    const fx = Math.floor(D.cx - FISHER.w / 2), fy = top + 4;
     blit(shadow(FISHER), fx + 2, fy + 2);
     blit(FISHER, fx, fy);
 
