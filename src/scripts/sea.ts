@@ -193,21 +193,26 @@ const GULL_FRAMES = [
   ['...........', 'xxxx...xxxx', '....xxx....', '.....x.....', '.....x.....'],
 ].map((rows) => sprite(rows, { x: '#000' }));
 
-// Gaviota de verdad (de cerca): volando, y posada vista desde arriba (el pico se pinta aparte)
+// Gaviota de verdad (de cerca), con contorno para que se lea sobre la espuma: volando y posada
+const GULL_PAL = { o: '#3a4248', w: '#e6ebee', W: '#ffffff', g: '#b4bfc6', G: '#8796a0', k: '#1e1e1e' };
 const GULL_FLY = [
-  ['x.........x', '.xx.....xx.', '...xx.xx...', '.....x.....', '.....x.....'],
-  ['...........', 'xxxx...xxxx', '....xxx....', '.....x.....', '.....x.....'],
-].map((rows) => sprite(rows, { x: '#f2f5f7' }));
+  ['.kk.......kk.', '.kwo.....owk.', '..owwo.owwo..', '....owWwo....', '.....oWo.....', '.....owo.....', '......o......'],
+  ['.............', 'kkwwoo.oowwkk', '.oowwwWwwwoo.', '....ooWoo....', '.....oWo.....', '.....owo.....', '......o......'],
+].map((rows) => sprite(rows, GULL_PAL));
 const GULL_SIT = sprite([
-  '..ooo..',
-  '.owWwo.',
-  '.owwwo.',
-  'ogwwwgo',
-  'ogwwwgo',
-  'oggwggo',
-  '.okgko.',
-  '..oko..',
-], { o: '#3a4248', w: '#eef2f4', W: '#ffffff', g: '#9aa7b0', k: '#2a2a2a' });
+  '...ooo...',
+  '..oWWWo..',
+  '..kWWWk..',
+  '..oWWWo..',
+  '.ogwwwgo.',
+  'ogGwwwGgo',
+  'ogGwwwGgo',
+  'ogGGwGGgo',
+  '.oGGwGGo.',
+  '..okkko..',
+  '...oWo...',
+  '....o....',
+], GULL_PAL);
 // Barca de remos amarrada, vista desde arriba (proa arriba)
 const BOAT = sprite([
   '....ooo....',
@@ -231,16 +236,59 @@ const BOAT = sprite([
   '.oHHHHHHHo.',
   '..ooooooo..',
 ], { o: OUT, H: '#e7eef2', w: '#9a6a3c', v: '#86582f', s: '#c99a62', S: '#a87a46', a: '#e0c08a', A: '#c9a26a' });
-// Cangrejo de muelle: dos pasos de patas
+// Cangrejo de muelle: pinzas, ojos y dos pasos de patas
 const DOCK_CRAB = [
-  ['.o...o.', 'oRrrrRo', '.rRRRr.', 'o.o.o.o'],
-  ['.o...o.', 'oRrrrRo', '.rRRRr.', '.o.o.o.'],
-].map((rows) => sprite(rows, { o: '#7a1f10', R: '#e0552f', r: '#b3341d' }));
+  ['.oo.....oo.', 'oCCo...oCCo', '.oCoo.ooCo.', '..oRkRkRo..', '.oRRRRRRRo.', 'o.oRrrrRo.o', '.o.ooooo.o.'],
+  ['.oo.....oo.', 'oCCo...oCCo', '.oCoo.ooCo.', '..oRkRkRo..', '.oRRRRRRRo.', '.ooRrrrRoo.', 'o..ooooo..o'],
+].map((rows) => sprite(rows, { o: '#5a160a', C: '#ff8a55', R: '#e0552f', r: '#b3341d', k: '#111111' }));
 const DOCK_CRAB_SH = DOCK_CRAB.map((f) => silhouette(f, '#2a1a10'));
 const BOAT_SH = silhouette(BOAT, 'rgb(3,60,76)');
 const GULL_SIT_SH = silhouette(GULL_SIT, '#023a46');
-// Nota musical que sale de la radio
-const NOTE = sprite(['.xx', '.x.', 'xx.', 'xx.'], { x: '#fff1c4' });
+const GULL_FLY_SH = GULL_FLY.map((f) => silhouette(f, 'rgb(2,50,62)'));
+// Nota musical con borde oscuro (se ve sobre agua clara y oscura)
+const NOTE = sprite(['..oooo', '..oxxo', '..oxoo', '..ox..', '.oox..', 'oxxo..', 'oxxo..', '.oo...'], { o: '#2a1a10', x: '#fff1c4' });
+// Radio de la esquina del muelle
+const RADIO = sprite([
+  '..........a.',
+  '..oooooo.a..',
+  '..o....oa...',
+  'oooooooooooo',
+  'ohhhhhhhhhro',
+  'oRsSsSRddRro',
+  'oRSsSsRkkRro',
+  'oRsSsSRRRRro',
+  'orrrrrrrrrro',
+  'oooooooooooo',
+], { o: '#2a1410', h: '#f07a6a', R: '#d0443a', r: '#9a2a22', s: '#3a1a14', S: '#7a3a2c', d: '#f3e2bf', k: '#e8b33a', a: '#c9d2d8' });
+// Farol: apagado de día, encendido de noche
+const LANTERN_ROWS = ['..o..', '.ooo.', 'oGGGo', 'oGLGo', 'oGGGo', '.ooo.'];
+const LANTERN_OFF = sprite(LANTERN_ROWS, { o: '#2a1a10', G: '#b9a47a', L: '#8a7448' });
+const LANTERN_ON = sprite(LANTERN_ROWS, { o: '#2a1a10', G: '#ffe07a', L: '#ffffff' });
+// Toalla a rayas con flecos, red amontonada con corchos y caña de repuesto
+const TOWEL = sprite([
+  '.ooooo.', 'oBBBBBo', 'obbbbbo', 'oWWWWWo', 'oWWWWWo', 'oBBBBBo', 'obbbbbo', 'oWWWWWo', 'oWWWWWo', 'oBBBBBo', '.ooooo.', '.f.f.f.',
+], { o: '#1f3550', B: '#4a8ad0', b: '#3a70b0', W: '#f4f6f7', f: '#d8dee2' });
+const NET = (() => {
+  const rows: string[] = [];
+  for (let y = 0; y < 11; y++) {
+    let r = '';
+    for (let x = 0; x < 14; x++) {
+      const inside = ((x - 6.5) / 7) ** 2 + ((y - 5) / 5.5) ** 2 < 1;
+      const mesh = (x + y) % 3 === 0 || (x - y + 33) % 3 === 0;
+      r += !inside ? '.' : mesh ? (y > 6 ? 'M' : 'm') : '.';
+    }
+    rows.push(r);
+  }
+  for (const [x, y] of [[1, 4], [11, 2], [6, 9], [12, 7]]) rows[y] = rows[y].slice(0, x) + 'FF' + rows[y].slice(x + 2);
+  return sprite(rows, { m: '#6f957d', M: '#4d6e5a', F: '#f0a030' });
+})();
+const SPARE_ROD = (() => {
+  const W = 22, H = 8, rows = Array.from({ length: H }, () => Array(W).fill('.'));
+  for (let x = 0; x < W; x++) { const y = Math.round(1 + x * 0.22); rows[y][x] = x < 6 ? 'c' : 'k'; rows[y + 1][x] = x < 6 ? 'C' : 'K'; }
+  for (const [x, y] of [[6, 3], [7, 3], [6, 4], [7, 4]]) rows[y][x] = 'r';
+  rows[5][6] = 'R'; rows[5][7] = 'R';
+  return sprite(rows.map((r) => r.join('')), { c: '#e0b878', C: '#b08850', k: '#f0ece0', K: '#2a1a10', r: '#c9d2d8', R: '#7d8a94' });
+})();
 
 // ── Objetos que saca la cucharilla (un proyecto cada uno) ────────────────
 export const ITEMS = {
@@ -735,7 +783,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       ctx.fillStyle = `rgba(200,220,255,${0.5 * a})`;
       ctx.fillRect(Math.round(x), Math.round(y), 2 + (k % 3), 1);
     }
-    const lx = D.x + LANTERN.x + 1, ly = D.y + LANTERN.y + 2, fl = 1 + Math.sin(now * 9) * 0.04 + Math.sin(now * 23) * 0.03;
+    const lx = D.x + LANTERN.x + 1, ly = D.y + LANTERN.y + 2.5, fl = 1 + Math.sin(now * 9) * 0.04 + Math.sin(now * 23) * 0.03;
     for (const [r, al] of [[30, 0.05], [20, 0.07], [12, 0.1], [6, 0.14]] as const) {
       ctx.fillStyle = `rgba(255,180,80,${al * a})`;
       ctx.beginPath(); ctx.ellipse(lx, ly, r * fl, r * 0.8 * fl, 0, 0, 6.283); ctx.fill();
@@ -821,22 +869,23 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     if (flying) {
       const a = Math.atan2(g.ty - g.fy, g.tx - g.fx);
       const fr = Math.floor(now * 8) % 2;
-      for (const [img, ox, oy] of [[gullShades[fr].c, 0, 0], [GULL_FLY[fr].c, -z * 0.3, -z * 0.6]] as const) {
-        ctx.save(); ctx.translate(Math.round(g.x + ox), Math.round(g.y + oy));
-        ctx.rotate(Math.round((a + Math.PI / 2) / (Math.PI / 8)) * (Math.PI / 8));
-        ctx.drawImage(img, -5, -2); ctx.restore();
+      for (const [img, ox, oy, al] of [[GULL_FLY_SH[fr].c, 0, 0, 0.35], [GULL_FLY[fr].c, -z * 0.3, -z * 0.6, 1]] as const) {
+        ctx.save(); ctx.globalAlpha = al; ctx.translate(Math.round(g.x + ox), Math.round(g.y + oy));
+        ctx.rotate(Math.round((a + Math.PI / 2) / (Math.PI / 4)) * (Math.PI / 4)); // 8 direcciones: el sprite no se deforma
+        ctx.drawImage(img, -6, -3); ctx.restore();
       }
-      if (g.carry) put(g.x - z * 0.3, g.y - z * 0.6 - 3, '#c9d8b0');
+      if (g.carry) { const cx = g.x - z * 0.3, cy = g.y - z * 0.6 - 5; rect(cx - 1, cy, 3, 1, '#c9d8b0'); put(cx + 2, cy - 1, '#c9d8b0'); put(cx + 2, cy + 1, '#c9d8b0'); }
       return;
     }
     // posada: mira a un lado y a otro, y picotea si está en el cubo
     if (now > g.lookAt) { g.look = Math.floor(Math.random() * 3) - 1; g.lookAt = now + 0.8 + Math.random() * 1.6; }
     const peck = g.st === 'steal' && q >= 1 && Math.sin(now * 14) > 0.3 ? 1 : 0;
-    const x = Math.round(g.x - 3), y = Math.round(g.y - 6 - z + peck);
+    const x = Math.round(g.x - 4), y = Math.round(g.y - 9 - z + peck);
     ctx.globalAlpha = 0.45; ctx.drawImage(GULL_SIT_SH.c, x + 1, y + 1 + z); ctx.globalAlpha = 1;
     ctx.drawImage(GULL_SIT.c, x, y);
-    const bx = g.look === 0 ? x + 3 : g.look < 0 ? x : x + 6, by = g.look === 0 ? y - 1 : y + 1;
-    put(bx, by, '#f2b02e');
+    // pico amarillo con la punta roja, hacia donde mira
+    if (g.look === 0) { put(x + 4, y - 1, '#f2b02e'); put(x + 4, y - 2, '#d8402a'); }
+    else { const bx = g.look < 0 ? x + 1 : x + 7, d = g.look < 0 ? -1 : 1; put(bx, y + 1, '#f2b02e'); put(bx + d, y + 1, '#d8402a'); }
   }
 
   // cangrejo que sale del agua por un pilote, cruza la pasarela y vuelve al agua
@@ -856,7 +905,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     const prog = q < c.pause - 0.08 ? q : q > c.pause + 0.08 ? q - 0.16 : c.pause - 0.08;
     c.x = c.from + (c.to - c.from) * Math.min(1, prog / 0.84);
     const fr = stop ? 0 : Math.floor(now * 10) % 2;
-    const x = Math.round(c.x - 3), y = Math.round(c.y - 2 - (stop && Math.sin(now * 12) > 0 ? 1 : 0));
+    const x = Math.round(c.x - 5), y = Math.round(c.y - 3 - (stop && Math.sin(now * 12) > 0 ? 1 : 0));
     ctx.globalAlpha = 0.4; ctx.drawImage(DOCK_CRAB_SH[fr].c, x + 1, y + 1); ctx.globalAlpha = 1;
     ctx.drawImage(DOCK_CRAB[fr].c, x, y);
     if (q >= 1) { ring(c.x, c.y + 2, 2, 1.4, 0.5); sfx('plip'); crab = null; nextCrab = now + 30 + Math.random() * 40; }
@@ -866,9 +915,9 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   let radioOn = true, notes: { x: number; y: number; at: number }[] = [], lastNote = 0;
   function drawRadio() {
     const D = dockCache; if (!D) return;
-    const rx = D.x + 6, ry = D.y + 2;
-    put(rx + 6, ry + 3, radioOn ? (Math.sin(now * 6) > 0 ? '#7ee081' : '#3f7a52') : '#3a1a14'); // piloto
-    if (radioOn && now - lastNote > 0.9) { notes.push({ x: rx + 3, y: ry - 1, at: now }); lastNote = now; }
+    const rx = D.x + 7, ry = D.y + 1;
+    put(rx + 9, ry + 5, radioOn ? (Math.sin(now * 6) > 0 ? '#9dff8a' : '#3f9a52') : '#3a1a14'); // piloto
+    if (radioOn && now - lastNote > 0.9) { notes.push({ x: rx + 7, y: ry - 6, at: now }); lastNote = now; }
     notes = notes.filter((n) => now - n.at < 2.6);
     for (const n of notes) {
       const a = now - n.at;
@@ -1012,34 +1061,19 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       .forEach(([dx, dy], i) => R(rx + dx, ry + 2 + dy, 1, 1, i % 3 ? rope : ropeLo));
     R(rx + 6, ry + 9, 1, 1, rope); R(rx + 7, ry + 10, 1, 1, ropeLo); R(rx + 8, ry + 10, 1, 1, rope); // cabo suelto
 
-    // mejillones y algas en los pilotes, donde toca el agua
+    // mejillones (racimos oscuros con brillo) y algas en los pilotes, donde toca el agua
     posts.forEach(([px, py], i) => {
       const yy = py + 2;
-      R(px - 1, yy + 4, 1, 1, '#1f2a3a'); R(px, yy + 5, 1, 1, '#33475e'); R(px + 5, yy + 6, 1, 1, '#1f2a3a');
-      if (i % 2 === 0) { R(px + 6, yy + 3, 1, 1, '#3f7a52'); R(px + 6, yy + 4, 1, 1, '#5fa070'); }
-      else { R(px - 1, yy + 2, 1, 1, '#5fa070'); R(px + 2, yy + 6, 1, 1, '#3f7a52'); }
+      const mussel = (mx: number, my: number) => { R(mx, my, 2, 1, '#1a2230'); R(mx, my + 1, 1, 1, '#1a2230'); R(mx + 1, my + 1, 1, 1, '#4a6a8a'); };
+      mussel(px - 2, yy + 4); mussel(px + 5, yy + 5);
+      const alga = i % 2 ? px - 2 : px + 6;
+      R(alga, yy + 1, 1, 1, '#7ec08a'); R(alga, yy + 2, 1, 2, '#3f8a52'); R(alga + (i % 2 ? -1 : 1), yy + 3, 1, 1, '#3f8a52');
     });
-    // radio (izquierda, delante): carcasa roja, rejilla y antena
-    {
-      const ax = platX + 2, ay = 2;
-      R(ax, ay + 1, 8, 5, '#2a1410'); R(ax + 1, ay + 2, 6, 3, '#c0392b'); R(ax + 1, ay + 2, 6, 1, '#e0604f');
-      for (let i = 0; i < 3; i++) R(ax + 2 + (i % 2), ay + 3 + Math.floor(i / 2), 1, 1, '#3a1a14');
-      R(ax + 2, ay + 3, 3, 2, '#3a1a14'); R(ax + 3, ay + 3, 1, 1, '#6a2a20'); // altavoz
-      R(ax + 5, ay + 3, 1, 1, '#e8d9b0'); // dial
-      R(ax + 6, ay, 1, 1, '#9aa7b0'); R(ax + 7, ay - 1, 1, 1, '#9aa7b0'); // antena
-    }
-    // toalla a rayas, red con corchos y una caña de repuesto en la pasarela
-    {
-      const tx = walkX + walkW - 9, ty = platH + 5;
-      for (let i = 0; i < 9; i++) R(tx, ty + i, 6, 1, Math.floor(i / 2) % 2 ? '#eef2f4' : '#3f7fc0');
-      R(tx + 6, ty + 1, 1, 8, WOOD.gap);
-      const nx = walkX + 3, ny = platH + 24;
-      for (let yy = 0; yy < 9; yy++) for (let xx = 0; xx < 11; xx++) if ((xx + yy) % 3 === 0 || (xx - yy + 30) % 3 === 0) R(nx + xx, ny + yy, 1, 1, '#4f6b5a');
-      R(nx, ny, 2, 2, '#e8b33a'); R(nx + 10, ny + 1, 2, 2, '#e8b33a'); R(nx + 4, ny + 9, 2, 2, '#e8b33a');
-      const rx0 = walkX + 4, ry0 = platH + 37, len = walkW - 8;
-      for (let i = 0; i < len; i++) R(rx0 + i, ry0 + Math.round(i * 0.25), 1, 1, i < 5 ? '#c9a26a' : '#2a1a10');
-      R(rx0 + 5, ry0 + 2, 2, 2, '#9aa7b0'); // carrete
-    }
+    // radio (izquierda, delante), toalla, red y caña de repuesto
+    g.drawImage(RADIO.c, platX + 3, 1);
+    g.drawImage(TOWEL.c, walkX + walkW - 10, platH + 4);
+    g.drawImage(NET.c, walkX + 2, platH + 22);
+    g.drawImage(SPARE_ROD.c, walkX + 2, platH + 35);
 
     // caja de aparejos (izquierda) y cubo con un pez (derecha)
     const bx = platX + 5, by = 13;
@@ -1111,9 +1145,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     hand = { x: hx, y: hy };
     // farol: de día apagado, de noche encendido
     {
-      const lx = D.x + LANTERN.x, ly = D.y + LANTERN.y, lit = nightCur > 0.3;
-      rect(lx, ly, 3, 1, '#2a1a10'); rect(lx, ly + 1, 3, 2, lit ? '#fff1a8' : '#c9b48a'); rect(lx, ly + 3, 3, 1, '#2a1a10');
-      if (lit) put(lx + 1, ly + 1, '#ffffff');
+      ctx.drawImage((nightCur > 0.3 ? LANTERN_ON : LANTERN_OFF).c, D.x + LANTERN.x - 1, D.y + LANTERN.y - 1);
     }
     if (feeding && Math.sin(now * 6) > -0.2) {
       const bx = D.x + 43, by = D.y + 11, c = '#ffd166';
@@ -1535,11 +1567,11 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   // ¿el clic ha sido sobre un huevo de Pascua? (coordenadas de pixel art)
   function eggClick(x: number, y: number) {
     const D = dockCache;
-    if (pg && (pg.st === 'sit' || pg.st === 'steal') && Math.hypot(x - pg.x, y - (pg.y - 3)) < 7) { scareGull(); return true; }
-    if (crab && Math.hypot(x - crab.x, y - crab.y) < 6) { crab.dur = Math.max(0.3, (now - crab.at) + 0.6); crab.pause = -1; return true; }
-    if (D && x >= D.x + 5 && x <= D.x + 15 && y >= D.y && y <= D.y + 9) { setRadio(!radioOn); sfx('ui'); return true; }
+    if (pg && (pg.st === 'sit' || pg.st === 'steal') && Math.hypot(x - pg.x, y - (pg.y - 4)) < 8) { scareGull(); return true; }
+    if (crab && Math.hypot(x - crab.x, y - crab.y) < 8) { crab.dur = Math.max(0.3, (now - crab.at) + 0.6); crab.pause = -1; return true; }
+    if (D && x >= D.x + 6 && x <= D.x + 19 && y >= D.y - 1 && y <= D.y + 10) { setRadio(!radioOn); sfx('ui'); return true; }
     if (D && x >= D.x + 42 && x <= D.x + 54 && y >= D.y + 10 && y <= D.y + 22) { setFeeding(!feeding); return true; }
-    if (D && x >= D.x + 5 && x <= D.x + 23 && y >= D.y + 8 && y <= D.y + 24) {
+    if (D && x >= D.x + 5 && x <= D.x + 23 && y >= D.y + 11 && y <= D.y + 24) {
       boxShake = now + 0.25; sfx('knock');
       boxTaps = [...boxTaps.filter((t) => now - t < 2.5), now];
       if (boxTaps.length >= 6 && !carp) {
