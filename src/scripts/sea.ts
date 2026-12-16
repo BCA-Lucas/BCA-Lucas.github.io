@@ -592,7 +592,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
 
   function drawGull(dt: number) {
     nextGull -= dt;
-    if (!gull && nextGull <= 0 && (wx === 'clear' || wx === 'fog' || wI < 0.3) && nightCur < 0.6) {
+    if (!gull && nextGull <= 0 && (wx === 'clear' || wI < 0.3) && nightCur < 0.6) {
       if (Math.random() < 0.6) sfx('gull');
       const fromLeft = Math.random() < 0.5;
       gull = { x: fromLeft ? -10 : W + 10, y: H * (0.1 + Math.random() * 0.6), a: (fromLeft ? 0 : Math.PI) + (Math.random() - 0.5) * 0.6, flap: 0 };
@@ -613,10 +613,10 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   let timeMode: TimeMode = 'auto', weatherMode: WeatherMode = 'auto';
   let wx: Weather = reduced ? 'clear' : pickWeather(), wxWant: Weather = wx, wI = wx === 'clear' ? 0 : 1, nextWx = 240 + Math.random() * 180;
   let nightCur = -1, warmCur = 0; // -1: primer fotograma, sin transición
-  let flashAt = -9, nextBolt = 6, lastRain = -1;
+  let lastRain = -1;
   let ripples: { x: number; y: number; at: number }[] = [];
   let sparks: { x: number; y: number; at: number }[] = [];
-  let shadeTex: HTMLCanvasElement | null = null, fogTex: HTMLCanvasElement | null = null;
+  let shadeTex: HTMLCanvasElement | null = null;
   const LANTERN = { x: 50, y: 3 }; // en el muelle, esquina delantera derecha
   const inDock = (x: number, y: number) => !!dockCache && x > dockCache.x - 2 && x < dockCache.x + dockCache.c.width + 2 && y > dockCache.y - 2;
 
@@ -629,12 +629,12 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     if (reduced) { wx = wxWant; wI = wx === 'clear' ? 0 : 1; }
     else if (wxWant !== wx) { wI -= dt * 0.35; if (wI <= 0) { wI = 0; wx = wxWant; } }
     else wI = wx === 'clear' ? 0 : Math.min(1, wI + dt * 0.35);
-    const rain = reduced ? 0 : wx === 'rain' ? wI * 0.6 : wx === 'storm' ? wI : 0;
+    const rain = reduced ? 0 : wx === 'rain' ? wI * 0.6 : 0;
     if (Math.abs(rain - lastRain) > 0.04 || (rain === 0 && lastRain !== 0)) { lastRain = rain; dispatchEvent(new CustomEvent('sea:rain', { detail: { level: rain } })); }
   }
   // gotas que caen en el agua: un punto y una onda que se abre
   function drawRainWater(dt: number) {
-    const rate = wx === 'rain' ? 22 * wI : wx === 'storm' ? 55 * wI : 0;
+    const rate = wx === 'rain' ? 22 * wI : 0;
     for (let n = rate * dt + Math.random(); rate > 0 && n >= 1; n--) {
       const x = Math.random() * W, y = Math.random() * H;
       if (!inDock(x, y)) ripples.push({ x, y, at: now });
@@ -649,7 +649,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   }
   // sombras de nubes, tinte de la hora y niebla
   function drawSkyOver() {
-    if (!shadeTex) { shadeTex = cloudTexture(128, 32, '#0c2f40', 0.5, 3); fogTex = cloudTexture(128, 24, '#e6eef0', 0.62, 7, 10); }
+    if (!shadeTex) shadeTex = cloudTexture(128, 32, '#0c2f40', 0.5, 3);
     const tile = (tex: HTMLCanvasElement, ox: number, oy: number, alpha: number, sc: number) => {
       const tw = tex.width * sc;
       ctx.globalAlpha = alpha;
@@ -657,11 +657,11 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       for (let y = y0; y < H; y += tw) for (let x = x0; x < W; x += tw) ctx.drawImage(tex, x, y, tw, tw);
       ctx.globalAlpha = 1;
     };
-    const cloudy = wx === 'rain' || wx === 'storm' ? wI : 0;
-    if (cloudy > 0) tile(shadeTex, now * 4, now * 1.5, cloudy * (wx === 'storm' ? 0.35 : 0.25), 2);
-    const n = nightCur * 0.72, st = wx === 'storm' ? wI * 0.4 : wx === 'rain' ? wI * 0.22 : wx === 'fog' ? wI * 0.08 : 0, wm = warmCur * 0.5;
+    const cloudy = wx === 'rain' ? wI : 0;
+    if (cloudy > 0) tile(shadeTex, now * 4, now * 1.5, cloudy * 0.25, 2);
+    const n = nightCur * 0.72, st = wx === 'rain' ? wI * 0.22 : 0, wm = warmCur * 0.5;
     if (n > 0.01 || st > 0.01 || wm > 0.01) {
-      const ch = (night: number, storm: number, warm: number) => Math.round(255 * (1 - n * (1 - night / 255)) * (1 - st * (1 - storm / 255)) * (1 - wm * (1 - warm / 255)));
+      const ch = (night: number, rain: number, warm: number) => Math.round(255 * (1 - n * (1 - night / 255)) * (1 - st * (1 - rain / 255)) * (1 - wm * (1 - warm / 255)));
       ctx.globalCompositeOperation = 'multiply';
       ctx.fillStyle = `rgb(${ch(38, 150, 255)},${ch(58, 160, 170)},${ch(118, 175, 120)})`;
       ctx.fillRect(0, 0, W, H);
@@ -671,10 +671,6 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = `rgba(255,105,45,${warmCur * 0.13})`; ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over';
-    }
-    if (wx === 'fog' && wI > 0) {
-      ctx.fillStyle = `rgba(${nightCur > 0.5 ? '90,105,125' : '205,220,226'},${0.25 * wI})`; ctx.fillRect(0, 0, W, H);
-      tile(fogTex!, now * 2.5, -now * 0.8, wI * (0.6 - nightCur * 0.3), 3);
     }
   }
   // de noche: reflejo de la luna, el farol del muelle, plancton que brilla y polillas
@@ -709,25 +705,13 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   }
   // lluvia en el aire: rayitas sueltas, distintas en cada fotograma
   function drawRainAir() {
-    const n = wx === 'rain' ? 70 * wI : wx === 'storm' ? 150 * wI : 0;
+    const n = wx === 'rain' ? 70 * wI : 0;
     if (n <= 0) return;
     ctx.fillStyle = `rgba(225,240,255,${0.45 + 0.15 * (1 - nightCur)})`;
     for (let k = 0; k < n; k++) {
       const x = Math.round(Math.random() * (W + 20)), y = Math.round(Math.random() * H);
       ctx.fillRect(x, y, 1, 2); ctx.fillRect(x - 1, y + 2, 1, 2); ctx.fillRect(x - 2, y + 4, 1, 1);
     }
-  }
-  // relámpagos: destello breve (nunca más de uno cada varios segundos) y el trueno después
-  function drawLightning() {
-    if (wx !== 'storm' || wI < 0.6) return;
-    if (now > nextBolt) {
-      flashAt = now; nextBolt = now + 7 + Math.random() * 10;
-      const d = 0.3 + Math.random() * 1.2;
-      setTimeout(() => sfx('thunder', 1.3 - d * 0.5), d * 1000);
-    }
-    const e = now - flashAt;
-    const a = e < 0.06 ? 0.4 : e < 0.12 ? 0.08 : e < 0.2 ? 0.3 : e < 0.55 ? 0.3 * (1 - (e - 0.2) / 0.35) : 0;
-    if (a > 0) { ctx.fillStyle = `rgba(235,242,255,${a})`; ctx.fillRect(0, 0, W, H); }
   }
 
   // ── Cebo: el cubo del muelle da migas; los peces acuden a comérselas ──
@@ -1328,7 +1312,7 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       if (!reduced) { drawRainWater(dt); drawCarp(); drawGull(dt); }
       drawSkyOver();
       drawNight();
-      if (!reduced) { drawRainAir(); drawLightning(); drawParty(dt); }
+      if (!reduced) { drawRainAir(); drawParty(dt); }
     } else if (paused) last = ms;
     if (!reduced) requestAnimationFrame(frame);
   }

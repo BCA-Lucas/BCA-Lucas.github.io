@@ -1,8 +1,8 @@
-// Cielo: hora del día (la real del visitante, o fijada) y tiempo (despejado, lluvia, tormenta, niebla).
+// Cielo: hora del día (la real del visitante, o fijada) y tiempo (despejado o lluvia).
 // Aquí solo está la lógica y las texturas; sea.ts lo dibuja encima del mar.
 
 export type TimeMode = 'auto' | 'day' | 'dusk' | 'night';
-export type Weather = 'clear' | 'rain' | 'storm' | 'fog';
+export type Weather = 'clear' | 'rain';
 export type WeatherMode = 'auto' | Weather;
 
 const FIXED_H: Record<Exclude<TimeMode, 'auto'>, number> = { day: 13, dusk: 20.1, night: 23.5 };
@@ -25,7 +25,7 @@ export function lightAt(h: number) {
 /** Tiempo al azar, casi siempre bueno. */
 export function pickWeather(): Weather {
   const r = Math.random();
-  return r < 0.55 ? 'clear' : r < 0.75 ? 'rain' : r < 0.85 ? 'storm' : 'fog';
+  return r < 0.7 ? 'clear' : 'rain';
 }
 
 /** Ruido de valor periódico (enlosable), cuantizado a 4 niveles con tramado Bayer: nubes con aire de pixel art. */

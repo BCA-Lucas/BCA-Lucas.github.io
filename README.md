@@ -40,10 +40,10 @@ Botón «Modo arcade» arriba a la derecha. Convierte el portfolio en un juego d
 ## Cielo y cebo
 
 - **Día y noche con la hora real** del visitante: amanecer y atardecer cálidos; de noche el agua se oscurece, se enciende el farol del muelle, la luna se refleja y el plancton brilla al paso de los peces, las gotas y los chapoteos.
-- **Tiempo dinámico**: despejado, lluvia (gotas y ondas en el agua, sombras de nubes), tormenta (relámpagos y truenos) o niebla. Cambia solo cada pocos minutos.
+- **Tiempo dinámico**: despejado o lluvia (gotas y ondas en el agua, sombras de nubes y el sonido de la lluvia). Cambia solo cada pocos minutos.
 - El botón del cielo (junto al del sonido) deja fijar la hora y el tiempo. Lógica y texturas en `src/scripts/sky.ts`.
 - **Cebo**: el cubo del muelle da migas; al tocar el agua se echan, los peces acuden a comérselas y vienen otros nuevos. En el arcade, cebar donde cae el señuelo hace que piquen antes.
-- En el arcade, el **congrio** y el **pez linterna** solo salen de noche y el **pez volador** solo con tormenta; de noche suben las rarezas y con lluvia pican antes.
+- En el arcade, el **congrio** y el **pez linterna** solo salen de noche y el **pez volador** solo cuando llueve; de noche suben las rarezas y con lluvia pican antes y salen más grandes.
 
 ## Sin pescar
 

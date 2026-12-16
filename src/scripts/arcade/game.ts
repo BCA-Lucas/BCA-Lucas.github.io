@@ -125,7 +125,7 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
   function roll(): Species | null {
     const L = ARCADE_LURES.find((l) => l.id === save.lure)!;
     const luck = save.up.suerte;
-    const sky = sea.sky(), isNight = sky.night > 0.5, isStorm = sky.weather === 'storm';
+    const sky = sea.sky(), isNight = sky.night > 0.5, isRain = sky.weather === 'rain';
     if (Math.random() < 0.05) return null; // basura
     const order: Zone[] = ['n', 'm', 'f'];
     const pool: [Species, number][] = [];
@@ -134,7 +134,7 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
       if (!bites) continue;
       if (s.rock === 'only' && !land.rock) continue;
       if (s.when === 'night' && !isNight) continue;
-      if (s.when === 'storm' && !isStorm) continue;
+      if (s.when === 'rain' && !isRain) continue;
       const zd = Math.min(...s.zones.map((z) => Math.abs(order.indexOf(z) - order.indexOf(land.zone))));
       if (zd > 1 || (zd === 1 && (s.rar === 'e' || s.rar === 'l'))) continue; // lo grande, solo en su zona
       let w = RARITY[s.rar].weight * (zd === 0 ? 1 : 0.2);
@@ -143,7 +143,7 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
       if (L.rareBoost && s.rar !== 'c') w *= L.rareBoost;
       if (!save.dex[s.id]) w *= 1.25; // empujoncito a lo que aún no tienes
       if (isNight && s.rar !== 'c') w *= 1.2; // de noche salen cosas raras
-      if (isStorm && (s.rar === 'e' || s.rar === 'l')) w *= 1.5;
+      if (isRain && (s.rar === 'e' || s.rar === 'l')) w *= 1.3; // con lluvia suben los grandes
       pool.push([s, w]);
     }
     if (!pool.length) return null;
@@ -171,7 +171,7 @@ export function initArcade(sea: Sea, lang: 'es' | 'en'): ArcadeHooks {
     // cebo echado hace poco cerca de donde cae el señuelo: pican antes; con lluvia, también
     const fed = sea.fed(), sky = sea.sky();
     const chum = fed.ago < 25 && Math.hypot(fed.x - info.x, fed.y - info.y) < 240;
-    const hookAt = rand(1.4, 4.4) * (1 - save.up.suerte * 0.08) * (chum ? 0.55 : 1) * (sky.weather === 'rain' || sky.weather === 'storm' ? 0.85 : 1);
+    const hookAt = rand(1.4, 4.4) * (1 - save.up.suerte * 0.08) * (chum ? 0.55 : 1) * (sky.weather === 'rain' ? 0.85 : 1);
     if (chum) say(`${t.zone}: ${ZONE_NAME[land.zone][lang === 'es' ? 0 : 1]} · ${t.chum} — ${t.wait}`);
     const n = Math.floor(rand(0, 3.5)) + (chum ? 1 : 0);
     for (let i = 0; i < n; i++) later(rand(0.5, hookAt - 0.4), () => { if (st === 'waiting') { sea.nibble(); lastNibble = performance.now(); } });

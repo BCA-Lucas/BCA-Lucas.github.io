@@ -85,7 +85,6 @@ const SFX: Record<string, (p: number) => void> = {
   gull: () => { tone(1500, 0.16, 'triangle', 0.035, 950); tone(1450, 0.2, 'triangle', 0.03, 850, 0.2); },
   party: () => { arp([392, 523, 659, 784, 1047], 0.06, 'square', 0.05); noise(0.4, 'highpass', 4000, 0.08); },
   ui: () => tone(660, 0.04, 'triangle', 0.05),
-  thunder: (p) => { noise(2.6, 'lowpass', 260, 0.9 * Math.min(1.2, p), 60); noise(0.5, 'lowpass', 900, 0.4 * p, 200); },
   toss: () => noise(0.18, 'bandpass', 1800, 0.15, 900, 2),
   plip: () => tone(1100 + Math.random() * 400, 0.05, 'sine', 0.05, 1800),
   nom: () => { tone(520, 0.05, 'sine', 0.09, 260); tone(700, 0.04, 'sine', 0.05, 350, 0.06); },

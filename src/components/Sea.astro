@@ -8,7 +8,7 @@ const t = {
     switch: 'EN', href: '/en/', label: 'Read in English',
     arcade: 'Modo arcade',
     lureLabel: 'Señuelo', menuLabel: 'Elegir señuelo', catches: 'pesca', box: 'Caja de señuelos', tip: 'o haz clic en el agua para lanzar',
-    sky: 'Cielo', skyTime: 'Hora', skyWx: 'Tiempo', times: [['auto', 'Tu hora'], ['day', 'Día'], ['dusk', 'Atardecer'], ['night', 'Noche']], wxs: [['auto', 'Al azar'], ['clear', 'Despejado'], ['rain', 'Lluvia'], ['storm', 'Tormenta'], ['fog', 'Niebla']],
+    sky: 'Cielo', skyTime: 'Hora', skyWx: 'Tiempo', times: [['auto', 'Tu hora'], ['day', 'Día'], ['dusk', 'Atardecer'], ['night', 'Noche']], wxs: [['auto', 'Al azar'], ['clear', 'Despejado'], ['rain', 'Lluvia']],
     feedOn: 'Tienes cebo: toca el agua para echárselo a los peces. Toca el cubo otra vez para guardarlo.', feedOff: 'Cebo guardado.', bucket: 'el cubo del muelle da de comer a los peces',
     all: 'Ver todo sin pescar', how: '¿Cómo está hecha?', howShort: 'Cómo está hecha', wk: 'Worker', wkMain: 'Hilo principal', wkRows: 'filas', wkHide: 'Ocultar workers', wkNote: 'Cada franja la calcula un hilo distinto',
     skip: 'Ir directamente a una sección', soundOn: 'Activar sonido', soundOff: 'Silenciar', tagline: 'Seguridad ofensiva + IA aplicada',
@@ -18,7 +18,7 @@ const t = {
     switch: 'ES', href: '/', label: 'Leer en español',
     arcade: 'Arcade mode',
     lureLabel: 'Lure', menuLabel: 'Choose a lure', catches: 'catches', box: 'Tackle box', tip: 'or click the water to cast',
-    sky: 'Sky', skyTime: 'Time', skyWx: 'Weather', times: [['auto', 'Your time'], ['day', 'Day'], ['dusk', 'Sunset'], ['night', 'Night']], wxs: [['auto', 'Random'], ['clear', 'Clear'], ['rain', 'Rain'], ['storm', 'Storm'], ['fog', 'Fog']],
+    sky: 'Sky', skyTime: 'Time', skyWx: 'Weather', times: [['auto', 'Your time'], ['day', 'Day'], ['dusk', 'Sunset'], ['night', 'Night']], wxs: [['auto', 'Random'], ['clear', 'Clear'], ['rain', 'Rain']],
     feedOn: 'You have bait: tap the water to throw it to the fish. Tap the bucket again to put it away.', feedOff: 'Bait put away.', bucket: 'the bucket on the dock feeds the fish',
     all: 'See everything, no fishing', how: 'How is it made?', howShort: 'How it’s made', wk: 'Worker', wkMain: 'Main thread', wkRows: 'rows', wkHide: 'Hide workers', wkNote: 'Each band is computed by a different thread',
     skip: 'Jump straight to a section', soundOn: 'Turn sound on', soundOff: 'Mute', tagline: 'Offensive security + applied AI',
@@ -97,7 +97,6 @@ import AllView from './AllView.astro';
         <g class="i-sun"><path d="M4 3h2v1h1v2H6v1H4V6H3V4h1zM4 0h2v1H4zM4 9h2v1H4zM0 4h1v2H0zM9 4h1v2H9zM1 1h1v1H1zM8 1h1v1H8zM1 8h1v1H1zM8 8h1v1H8z"/></g>
         <g class="i-moon"><path d="M4 1h3v1H5v1H4v4h1v1h2v1H4V8H3V7H2V3h1V2h1z"/><path d="M8 2h1v1H8zM7 4h1v1H7z"/></g>
         <g class="i-rain"><path d="M3 1h3v1h1v1h2v3H1V3h1V2h1z"/><path d="M2 7h1v1H2zM5 7h1v1H5zM8 7h1v1H8zM1 9h1v1H1zM4 9h1v1H4zM7 9h1v1H7z"/></g>
-        <g class="i-fog"><path d="M1 2h7v1H1zM2 4h8v1H2zM0 6h7v1H0zM2 8h7v1H2z"/></g>
       </svg>
     </button>
     <div id="sky-panel" hidden>
@@ -224,7 +223,7 @@ import AllView from './AllView.astro';
   const skyNow = skyPanel.querySelector<HTMLElement>('.sky-now')!;
   const skyIcon = () => {
     const s = sea.sky();
-    skyBtn.dataset.icon = s.weather === 'rain' || s.weather === 'storm' ? 'rain' : s.weather === 'fog' ? 'fog' : s.night > 0.5 ? 'moon' : 'sun';
+    skyBtn.dataset.icon = s.weather === 'rain' ? 'rain' : s.night > 0.5 ? 'moon' : 'sun';
     const h = Math.floor(s.hour), m = Math.round((s.hour - h) * 60);
     skyNow.textContent = s.timeMode === 'auto' ? `· ${String(h).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` : '';
   };
@@ -421,7 +420,7 @@ import AllView from './AllView.astro';
   #sky-btn:hover { background: #ffd166; }
   #sky-btn:focus-visible { outline: 3px solid #ffd166; outline-offset: 3px; }
   #sky-btn g { display: none; }
-  #sky-btn[data-icon='sun'] .i-sun, #sky-btn[data-icon='moon'] .i-moon, #sky-btn[data-icon='rain'] .i-rain, #sky-btn[data-icon='fog'] .i-fog { display: inline; }
+  #sky-btn[data-icon='sun'] .i-sun, #sky-btn[data-icon='moon'] .i-moon, #sky-btn[data-icon='rain'] .i-rain { display: inline; }
   #sky-panel {
     position: absolute; right: 0; top: calc(100% + 10px); width: 270px; padding: 12px; z-index: 20;
     background: #fffaf0; color: #1d1410; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,30,40,.35); font: 13px/1.3 var(--sans);

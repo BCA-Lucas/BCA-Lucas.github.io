@@ -29,7 +29,7 @@ export type Species = {
   cm: [number, number]; zones: Zone[]; rock?: 'likes' | 'only';
   lures: LureKey[]; art: Art;
   hint?: [string, string]; // pista extra (es, en)
-  when?: 'night' | 'storm'; // solo sale de noche o con tormenta
+  when?: 'night' | 'rain'; // solo sale de noche o con lluvia
 };
 
 export const RARITY: Record<Rarity, { es: string; en: string; color: string; weight: number; coins: number; hp: number; str: number }> = {
@@ -151,9 +151,9 @@ export const SPECIES: Species[] = [
   { id: 'linterna', es: 'Pez linterna', en: 'Lanternfish', rar: 'r', cm: [6, 15], zones: ['m', 'f'], lures: ['mosca', 'jig', 'calamar'], when: 'night',
     art: { len: 28, hgt: 0.24, top: '#1b2a4a', side: '#2f4a78', belly: '#8fa8c8', fin: '#3a5a8a', tail: 'fork', bigEye: true, pat: [{ t: 'spots', c: '#7ff6ff', d: 0.16 }] },
     hint: ['Sube a la superficie solo de noche', 'Rises to the surface only at night'] },
-  { id: 'volador', es: 'Pez volador', en: 'Flying fish', rar: 'r', cm: [20, 40], zones: ['f'], lures: ['cucharilla', 'mosca'], when: 'storm',
+  { id: 'volador', es: 'Pez volador', en: 'Flying fish', rar: 'r', cm: [20, 40], zones: ['f'], lures: ['cucharilla', 'mosca'], when: 'rain',
     art: { len: 34, hgt: 0.22, top: '#1f4f8a', side: '#4f8fd0', belly: '#dfe9f2', fin: '#7fb6e6', tail: 'fork', dorsal: 'tri' },
-    hint: ['Solo con tormenta, lejos del muelle', 'Only in a storm, far from the dock'] },
+    hint: ['Solo cuando llueve, lejos del muelle', 'Only when it rains, far from the dock'] },
 ];
 
 export const JUNK = [
