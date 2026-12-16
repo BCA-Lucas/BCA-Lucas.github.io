@@ -4,6 +4,12 @@ import fontUrl from '@fontsource/silkscreen/files/silkscreen-latin-400-normal.wo
 import { GOATCOUNTER } from '../config';
 interface Props { lang: 'es' | 'en'; title: string; description: string }
 const { lang, title, description } = Astro.props;
+const SITE = 'https://bca-lucas.github.io';
+const url = lang === 'es' ? `${SITE}/` : `${SITE}/en/`;
+const image = `${SITE}/og-${lang}.png`;
+const imageAlt = lang === 'es'
+  ? 'Mar en pixel art visto desde arriba con un pescador en un muelle y el texto: Lucas Berrio, seguridad ofensiva + IA aplicada.'
+  : 'Pixel-art sea seen from above with a fisherman on a dock and the text: Lucas Berrio, offensive security + applied AI.';
 ---
 <!doctype html>
 <html lang={lang}>
@@ -12,6 +18,25 @@ const { lang, title, description } = Astro.props;
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="canonical" href={url} />
+    <!-- vista previa al compartir el enlace (LinkedIn, WhatsApp, X, Slack…) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Lucas Berrio" />
+    <meta property="og:url" content={url} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={imageAlt} />
+    <meta property="og:locale" content={lang === 'es' ? 'es_ES' : 'en_GB'} />
+    <meta property="og:locale:alternate" content={lang === 'es' ? 'en_GB' : 'es_ES'} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={image} />
+    <meta name="twitter:image:alt" content={imageAlt} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href={fontUrl} as="font" type="font/woff2" crossorigin />
     <meta name="theme-color" content="#11aec1" />
