@@ -1,4 +1,5 @@
 ---
+import { SPECIES } from '../scripts/arcade/species';
 // Interfaz del modo arcade. La lógica está en src/scripts/arcade/game.ts (se arranca desde Sea.astro).
 interface Props { lang: 'es' | 'en' }
 const { lang } = Astro.props;
@@ -10,7 +11,7 @@ const t = {
 <div id="arcade-hud" hidden>
   <div class="a-stats">
     <span class="a-coin-count"><i class="coin" aria-hidden="true"></i><b id="a-coins">0</b></span>
-    <span title={t.fish}>🐟 <b id="a-dex">0</b>/44</span>
+    <span title={t.fish}>🐟 <b id="a-dex">0</b>/{SPECIES.length}</span>
   </div>
   <div id="a-lures" class="a-strip" role="radiogroup" aria-label={t.lures}></div>
   <div class="a-btns">
