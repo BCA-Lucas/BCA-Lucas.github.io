@@ -77,10 +77,6 @@ import AllView from './AllView.astro';
       <p class="box-tip">{t.tip} · {t.bucket}</p>
       </div>
     </div>
-    <div class="shortcuts">
-      <button type="button" class="see-all" data-all>{t.all} <span aria-hidden="true">→</span></button>
-      <button type="button" class="how" data-open="howmade">{t.how}</button>
-    </div>
     <div id="arcade-slot"></div>
   </div>
   <div class="right">
@@ -110,6 +106,10 @@ import AllView from './AllView.astro';
   <a class="lang" href={t.href} hreflang={lang === 'es' ? 'en' : 'es'} aria-label={t.label}>{t.switch}</a>
   </div>
 </header>
+<nav class="shortcuts" aria-label={t.all}>
+  <button type="button" class="see-all" data-all>{t.all} <span aria-hidden="true">→</span></button>
+  <button type="button" class="how" data-open="howmade">{t.how} <span aria-hidden="true">→</span></button>
+</nav>
 <p class="hint" data-touch={t.hintTouch}>{t.hint}</p>
 <Contact lang={lang} />
 <About lang={lang} />
@@ -388,14 +388,19 @@ import AllView from './AllView.astro';
   .skip button { font: 600 14px/1 var(--sans); padding: 9px 12px; border: 0; border-radius: 999px; background: #e9f7f8; color: #03606d; cursor: pointer; }
   .skip button:focus-visible { outline: 3px solid #11aec1; outline-offset: 2px; }
   .right { display: flex; align-items: center; gap: 10px; }
-  /* atajos bajo la caja */
-  .shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 4px; pointer-events: auto; }
-  .lures.open ~ .shortcuts { visibility: hidden; }
-  .see-all {
-    font: 600 14px/1 var(--sans); padding: 10px 14px; border: 0; cursor: pointer; color: #3a2416; background: #f5f1e8; box-shadow: 3px 3px 0 #046f7d;
+  /* atajos: recuadro fijo abajo a la izquierda, con el estilo de la caja de señuelos */
+  .shortcuts {
+    position: fixed; left: max(20px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); z-index: 4;
+    display: flex; flex-direction: column; gap: 6px; padding: 10px;
+    background: #3f7a4f; border: 4px solid #16301f;
+    box-shadow: inset -4px -4px 0 #2a5537, inset 4px 4px 0 #6fae7c, 6px 6px 0 rgba(2, 70, 84, 0.7);
   }
-  .see-all:hover { background: #ffd166; }
-  .how { font: 600 13px/1 var(--sans); padding: 8px 4px; border: 0; background: none; color: #f5f1e8; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-shadow: 0 1px 2px rgba(0,40,50,.7); }
+  .see-all, .how {
+    display: flex; justify-content: space-between; align-items: center; gap: 14px;
+    font: 600 14px/1 var(--sans); padding: 10px 12px; cursor: pointer; text-align: left;
+    color: #3a2416; background: #f5f1e8; border: 3px solid #16301f; box-shadow: inset -3px -3px 0 #e0d2b0;
+  }
+  .see-all:hover, .how:hover { background: #ffd166; box-shadow: inset -3px -3px 0 #e0a83a; }
   .see-all:focus-visible, .how:focus-visible { outline: 3px solid #ffd166; outline-offset: 3px; }
   :global(body.arcade) .shortcuts { display: none; }
   /* demo de workers */
@@ -456,5 +461,8 @@ import AllView from './AllView.astro';
     .right { gap: 6px; }
     #sound-btn, #sky-btn { width: 30px; height: 30px; }
     #sky-panel { position: fixed; left: 12px; right: 12px; top: 60px; width: auto; }
+    .shortcuts { left: 12px; bottom: max(12px, env(safe-area-inset-bottom)); padding: 6px; gap: 4px; border-width: 3px; }
+    .see-all, .how { font-size: 12px; padding: 8px 9px; gap: 8px; }
+    :global(body:not(.arcade)) .hint { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 96px) !important; }
   }
 </style>
