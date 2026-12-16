@@ -45,6 +45,14 @@ Botón «Modo arcade» arriba a la derecha. Convierte el portfolio en un juego d
 - **Cebo**: el cubo del muelle da migas; al tocar el agua se echan, los peces acuden a comérselas y vienen otros nuevos. En el arcade, cebar donde cae el señuelo hace que piquen antes.
 - En el arcade, el **congrio** y el **pez linterna** solo salen de noche y el **pez volador** solo cuando llueve; de noche suben las rarezas y con lluvia pican antes y salen más grandes.
 
+## Vida en el muelle
+
+- Una **barca de remos amarrada** que se mece y tira del cabo.
+- Una **gaviota** que a veces se posa en un pilote, mira alrededor y o se va, o roba un pez del cubo, o baja a por el cebo. Si la tocas, sale volando.
+- Un **cangrejo** que sale del agua, cruza la pasarela de lado (con parada y pinzas en alto) y vuelve al agua.
+- Una **radio** que suelta notas; con el sonido activado suena una cancioncilla sintetizada, como por un altavoz pequeño. Se apaga y enciende tocándola.
+- Detalles fijos: toalla, red con corchos, caña de repuesto, y mejillones y algas en los pilotes.
+
 ## Sin pescar
 
 - **Ver todo sin pescar**: botón bajo la caja que abre una página larga con todas las fichas seguidas (no duplica contenido: mueve las tarjetas y las devuelve al cerrar).

@@ -193,6 +193,55 @@ const GULL_FRAMES = [
   ['...........', 'xxxx...xxxx', '....xxx....', '.....x.....', '.....x.....'],
 ].map((rows) => sprite(rows, { x: '#000' }));
 
+// Gaviota de verdad (de cerca): volando, y posada vista desde arriba (el pico se pinta aparte)
+const GULL_FLY = [
+  ['x.........x', '.xx.....xx.', '...xx.xx...', '.....x.....', '.....x.....'],
+  ['...........', 'xxxx...xxxx', '....xxx....', '.....x.....', '.....x.....'],
+].map((rows) => sprite(rows, { x: '#f2f5f7' }));
+const GULL_SIT = sprite([
+  '..ooo..',
+  '.owWwo.',
+  '.owwwo.',
+  'ogwwwgo',
+  'ogwwwgo',
+  'oggwggo',
+  '.okgko.',
+  '..oko..',
+], { o: '#3a4248', w: '#eef2f4', W: '#ffffff', g: '#9aa7b0', k: '#2a2a2a' });
+// Barca de remos amarrada, vista desde arriba (proa arriba)
+const BOAT = sprite([
+  '....ooo....',
+  '...oHHHo...',
+  '..oHwvwHo..',
+  '..oHwvwHo..',
+  '.oHvwvwvHo.',
+  '.oHssssSHo.',
+  '.oHvavavHo.',
+  'oHwvawavwHo',
+  'oHwvawavwHo',
+  'oHwvawavwHo',
+  'oHsssssssHo',
+  'oHwvawavwHo',
+  'oHwvawavwHo',
+  'oHwvAwAvwHo',
+  'oHwvAwAvwHo',
+  'oHsssssssHo',
+  'oHwvwvwvwHo',
+  '.oHvwvwvHo.',
+  '.oHHHHHHHo.',
+  '..ooooooo..',
+], { o: OUT, H: '#e7eef2', w: '#9a6a3c', v: '#86582f', s: '#c99a62', S: '#a87a46', a: '#e0c08a', A: '#c9a26a' });
+// Cangrejo de muelle: dos pasos de patas
+const DOCK_CRAB = [
+  ['.o...o.', 'oRrrrRo', '.rRRRr.', 'o.o.o.o'],
+  ['.o...o.', 'oRrrrRo', '.rRRRr.', '.o.o.o.'],
+].map((rows) => sprite(rows, { o: '#7a1f10', R: '#e0552f', r: '#b3341d' }));
+const DOCK_CRAB_SH = DOCK_CRAB.map((f) => silhouette(f, '#2a1a10'));
+const BOAT_SH = silhouette(BOAT, 'rgb(3,60,76)');
+const GULL_SIT_SH = silhouette(GULL_SIT, '#023a46');
+// Nota musical que sale de la radio
+const NOTE = sprite(['.xx', '.x.', 'xx.', 'xx.'], { x: '#fff1c4' });
+
 // ── Objetos que saca la cucharilla (un proyecto cada uno) ────────────────
 export const ITEMS = {
   tfg: sprite([
@@ -714,6 +763,122 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     }
   }
 
+  // ── Vida en el muelle: barca, gaviota posada, cangrejo y radio ──
+  const BOAT_AT = { x: 1, y: 34 }; // esquina de la barca en el muelle (a la izquierda de la pasarela)
+  function drawBoat() {
+    const D = dockCache; if (!D) return;
+    const cx = D.x + BOAT_AT.x + BOAT.w / 2, cy = D.y + BOAT_AT.y + BOAT.h / 2;
+    const sway = reduced ? 0 : Math.sin(now * 0.9) * 0.05, dx = reduced ? 0 : Math.sin(now * 0.6) * 0.7;
+    // cabo de la proa al pilote, con la comba según se aleja
+    const bowX = cx + dx + Math.sin(sway) * 9, bowY = cy - 9, px = D.x + 17, py = D.y + 46;
+    for (let i = 0; i <= 10; i++) { const q = i / 10; put(bowX + (px - bowX) * q, bowY + (py - bowY) * q + Math.sin(Math.PI * q) * (1.5 - dx * 0.5), i % 3 ? '#e8d9b0' : '#b8a578'); }
+    ctx.save();
+    ctx.translate(Math.round(cx + dx), Math.round(cy));
+    ctx.rotate(sway);
+    ctx.globalAlpha = 0.5; ctx.drawImage(BOAT_SH.c, -BOAT.w / 2 + 2, -BOAT.h / 2 + 2); ctx.globalAlpha = 1;
+    ctx.drawImage(BOAT.c, -BOAT.w / 2, -BOAT.h / 2);
+    ctx.restore();
+    if (!reduced && Math.sin(now * 0.9) > 0.97) ring(cx + dx - 7, cy + 4, 2, 1.4, 0.4);
+  }
+
+  // gaviota que se posa en un pilote, mira alrededor y a veces roba un pez del cubo o una miga
+  type Perch = { st: 'in' | 'sit' | 'steal' | 'swoop' | 'out'; x: number; y: number; fx: number; fy: number; tx: number; ty: number; at: number; dur: number; look: number; lookAt: number; carry: boolean; crumb: Crumb | null };
+  let pg: Perch | null = null, nextPerch = 20 + Math.random() * 25;
+  const flyTo = (g: Perch, tx: number, ty: number, st: Perch['st'], speed = 34) => {
+    g.fx = g.x; g.fy = g.y; g.tx = tx; g.ty = ty; g.st = st; g.at = now; g.dur = Math.max(0.5, Math.hypot(tx - g.x, ty - g.y) / speed);
+  };
+  function scareGull() {
+    if (!pg || pg.st === 'out' || pg.st === 'in') return;
+    sfx('gull');
+    flyTo(pg, pg.x < W / 2 ? -20 : W + 20, -20, 'out', 48);
+  }
+  function drawPerch(dt: number) {
+    const D = dockCache; if (!D) return;
+    if (!pg && now > nextPerch && nightCur < 0.5 && wx === 'clear') {
+      const post = Math.random() < 0.5 ? D.posts[0] : D.posts[1];
+      const left = Math.random() < 0.5;
+      pg = { st: 'in', x: left ? -14 : W + 14, y: -10, fx: 0, fy: 0, tx: 0, ty: 0, at: now, dur: 1, look: 0, lookAt: now, carry: false, crumb: null };
+      flyTo(pg, post[0], post[1] - 2, 'in');
+    }
+    const g = pg; if (!g) return;
+    const q = Math.min(1, (now - g.at) / g.dur), e = q * q * (3 - 2 * q);
+    const flying = g.st === 'in' || g.st === 'out' || g.st === 'swoop' || (g.st === 'steal' && q < 1);
+    if (flying || g.st === 'steal') { g.x = g.fx + (g.tx - g.fx) * e; g.y = g.fy + (g.ty - g.fy) * e; }
+    if (g.st === 'in' && q >= 1) { g.st = 'sit'; g.at = now; g.dur = 8 + Math.random() * 10; if (Math.random() < 0.5) sfx('gull'); }
+    else if (g.st === 'sit' && now - g.at > g.dur) {
+      const food = nearestCrumb(g.x, g.y);
+      if (food && Math.hypot(food.x - g.x, food.y - g.y) < 110) { g.crumb = food; flyTo(g, food.x, food.y, 'swoop', 40); }
+      else if (Math.random() < 0.55) flyTo(g, D.x + 48, D.y + 13, 'steal', 26);
+      else flyTo(g, g.x < W / 2 ? -20 : W + 20, -20, 'out');
+    } else if (g.st === 'steal' && q >= 1) {
+      if (now - g.at > g.dur + 1.4) { g.carry = true; sfx('gull'); flyTo(g, g.x < W / 2 ? -20 : W + 20, -20, 'out', 40); }
+    } else if (g.st === 'swoop' && q >= 1) {
+      if (g.crumb && crumbs.includes(g.crumb)) { crumbs = crumbs.filter((c) => c !== g.crumb); ring(g.x, g.y, 2.5, 1.6, 0.7); }
+      flyTo(g, g.x < W / 2 ? -20 : W + 20, -20, 'out', 44);
+    } else if (g.st === 'out' && q >= 1) { pg = null; nextPerch = now + 40 + Math.random() * 50; return; }
+
+    const z = flying ? Math.sin(Math.PI * q) * (g.st === 'swoop' ? 8 : g.st === 'steal' ? 5 : 14) + (g.st === 'out' ? q * 20 : g.st === 'in' ? (1 - q) * 20 : 0) : 0;
+    if (flying) {
+      const a = Math.atan2(g.ty - g.fy, g.tx - g.fx);
+      const fr = Math.floor(now * 8) % 2;
+      for (const [img, ox, oy] of [[gullShades[fr].c, 0, 0], [GULL_FLY[fr].c, -z * 0.3, -z * 0.6]] as const) {
+        ctx.save(); ctx.translate(Math.round(g.x + ox), Math.round(g.y + oy));
+        ctx.rotate(Math.round((a + Math.PI / 2) / (Math.PI / 8)) * (Math.PI / 8));
+        ctx.drawImage(img, -5, -2); ctx.restore();
+      }
+      if (g.carry) put(g.x - z * 0.3, g.y - z * 0.6 - 3, '#c9d8b0');
+      return;
+    }
+    // posada: mira a un lado y a otro, y picotea si está en el cubo
+    if (now > g.lookAt) { g.look = Math.floor(Math.random() * 3) - 1; g.lookAt = now + 0.8 + Math.random() * 1.6; }
+    const peck = g.st === 'steal' && q >= 1 && Math.sin(now * 14) > 0.3 ? 1 : 0;
+    const x = Math.round(g.x - 3), y = Math.round(g.y - 6 - z + peck);
+    ctx.globalAlpha = 0.45; ctx.drawImage(GULL_SIT_SH.c, x + 1, y + 1 + z); ctx.globalAlpha = 1;
+    ctx.drawImage(GULL_SIT.c, x, y);
+    const bx = g.look === 0 ? x + 3 : g.look < 0 ? x : x + 6, by = g.look === 0 ? y - 1 : y + 1;
+    put(bx, by, '#f2b02e');
+  }
+
+  // cangrejo que sale del agua por un pilote, cruza la pasarela y vuelve al agua
+  let crab: { x: number; y: number; from: number; to: number; at: number; dur: number; pause: number } | null = null, nextCrab = 15 + Math.random() * 25;
+  function drawCrab(dt: number) {
+    const D = dockCache; if (!D) return;
+    if (!crab && now > nextCrab) {
+      const row = [40, 58, 76].filter((r) => D.y + r + 6 < H)[Math.floor(Math.random() * 2)] ?? 40;
+      const l = D.x + 15, r = D.x + 47, ltr = Math.random() < 0.5;
+      crab = { x: ltr ? l : r, y: D.y + row + 4, from: ltr ? l : r, to: ltr ? r : l, at: now, dur: 5 + Math.random() * 3, pause: 0.35 + Math.random() * 0.3 };
+      ring(crab.x, crab.y + 2, 2, 1.4, 0.5);
+    }
+    const c = crab; if (!c) return;
+    const q = Math.min(1, (now - c.at) / c.dur);
+    // anda de lado a tirones y se para un momento a mitad, con las pinzas en alto
+    const stop = Math.abs(q - c.pause) < 0.08;
+    const prog = q < c.pause - 0.08 ? q : q > c.pause + 0.08 ? q - 0.16 : c.pause - 0.08;
+    c.x = c.from + (c.to - c.from) * Math.min(1, prog / 0.84);
+    const fr = stop ? 0 : Math.floor(now * 10) % 2;
+    const x = Math.round(c.x - 3), y = Math.round(c.y - 2 - (stop && Math.sin(now * 12) > 0 ? 1 : 0));
+    ctx.globalAlpha = 0.4; ctx.drawImage(DOCK_CRAB_SH[fr].c, x + 1, y + 1); ctx.globalAlpha = 1;
+    ctx.drawImage(DOCK_CRAB[fr].c, x, y);
+    if (q >= 1) { ring(c.x, c.y + 2, 2, 1.4, 0.5); sfx('plip'); crab = null; nextCrab = now + 30 + Math.random() * 40; }
+  }
+
+  // radio: notas que salen mientras suena (se apaga y enciende tocándola)
+  let radioOn = true, notes: { x: number; y: number; at: number }[] = [], lastNote = 0;
+  function drawRadio() {
+    const D = dockCache; if (!D) return;
+    const rx = D.x + 6, ry = D.y + 2;
+    put(rx + 6, ry + 3, radioOn ? (Math.sin(now * 6) > 0 ? '#7ee081' : '#3f7a52') : '#3a1a14'); // piloto
+    if (radioOn && now - lastNote > 0.9) { notes.push({ x: rx + 3, y: ry - 1, at: now }); lastNote = now; }
+    notes = notes.filter((n) => now - n.at < 2.6);
+    for (const n of notes) {
+      const a = now - n.at;
+      ctx.globalAlpha = Math.max(0, 1 - a / 2.6);
+      ctx.drawImage(NOTE.c, Math.round(n.x - a * 4 + Math.sin(a * 4) * 1.5), Math.round(n.y - a * 7));
+      ctx.globalAlpha = 1;
+    }
+  }
+  function setRadio(on: boolean) { radioOn = on; dispatchEvent(new CustomEvent('sea:radio', { detail: { on } })); }
+
   // ── Cebo: el cubo del muelle da migas; los peces acuden a comérselas ──
   let feeding = false, hand = { x: 0, y: 0 };
   type Crumb = { x0: number; y0: number; x: number; y: number; at: number; dur: number; landed: boolean; bob: number };
@@ -846,6 +1011,35 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
     [[-1, 1], [-1, 2], [-1, 3], [-1, 4], [0, 0], [0, 6], [1, -1], [2, -1], [3, -1], [4, -1], [5, 0], [6, 1], [6, 2], [6, 3], [6, 4], [5, 6], [1, 7], [2, 7], [3, 7], [4, 7]]
       .forEach(([dx, dy], i) => R(rx + dx, ry + 2 + dy, 1, 1, i % 3 ? rope : ropeLo));
     R(rx + 6, ry + 9, 1, 1, rope); R(rx + 7, ry + 10, 1, 1, ropeLo); R(rx + 8, ry + 10, 1, 1, rope); // cabo suelto
+
+    // mejillones y algas en los pilotes, donde toca el agua
+    posts.forEach(([px, py], i) => {
+      const yy = py + 2;
+      R(px - 1, yy + 4, 1, 1, '#1f2a3a'); R(px, yy + 5, 1, 1, '#33475e'); R(px + 5, yy + 6, 1, 1, '#1f2a3a');
+      if (i % 2 === 0) { R(px + 6, yy + 3, 1, 1, '#3f7a52'); R(px + 6, yy + 4, 1, 1, '#5fa070'); }
+      else { R(px - 1, yy + 2, 1, 1, '#5fa070'); R(px + 2, yy + 6, 1, 1, '#3f7a52'); }
+    });
+    // radio (izquierda, delante): carcasa roja, rejilla y antena
+    {
+      const ax = platX + 2, ay = 2;
+      R(ax, ay + 1, 8, 5, '#2a1410'); R(ax + 1, ay + 2, 6, 3, '#c0392b'); R(ax + 1, ay + 2, 6, 1, '#e0604f');
+      for (let i = 0; i < 3; i++) R(ax + 2 + (i % 2), ay + 3 + Math.floor(i / 2), 1, 1, '#3a1a14');
+      R(ax + 2, ay + 3, 3, 2, '#3a1a14'); R(ax + 3, ay + 3, 1, 1, '#6a2a20'); // altavoz
+      R(ax + 5, ay + 3, 1, 1, '#e8d9b0'); // dial
+      R(ax + 6, ay, 1, 1, '#9aa7b0'); R(ax + 7, ay - 1, 1, 1, '#9aa7b0'); // antena
+    }
+    // toalla a rayas, red con corchos y una caña de repuesto en la pasarela
+    {
+      const tx = walkX + walkW - 9, ty = platH + 5;
+      for (let i = 0; i < 9; i++) R(tx, ty + i, 6, 1, Math.floor(i / 2) % 2 ? '#eef2f4' : '#3f7fc0');
+      R(tx + 6, ty + 1, 1, 8, WOOD.gap);
+      const nx = walkX + 3, ny = platH + 24;
+      for (let yy = 0; yy < 9; yy++) for (let xx = 0; xx < 11; xx++) if ((xx + yy) % 3 === 0 || (xx - yy + 30) % 3 === 0) R(nx + xx, ny + yy, 1, 1, '#4f6b5a');
+      R(nx, ny, 2, 2, '#e8b33a'); R(nx + 10, ny + 1, 2, 2, '#e8b33a'); R(nx + 4, ny + 9, 2, 2, '#e8b33a');
+      const rx0 = walkX + 4, ry0 = platH + 37, len = walkW - 8;
+      for (let i = 0; i < len; i++) R(rx0 + i, ry0 + Math.round(i * 0.25), 1, 1, i < 5 ? '#c9a26a' : '#2a1a10');
+      R(rx0 + 5, ry0 + 2, 2, 2, '#9aa7b0'); // carrete
+    }
 
     // caja de aparejos (izquierda) y cubo con un pez (derecha)
     const bx = platX + 5, by = 13;
@@ -1308,8 +1502,9 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
       drawFish(reduced ? 0 : dt, t);
       if (!reduced) drawBait(dt);
       drawRocks(t);
+      drawBoat();
       dock(t);
-      if (!reduced) { drawRainWater(dt); drawCarp(); drawGull(dt); }
+      if (!reduced) { drawRadio(); drawCrab(dt); drawRainWater(dt); drawCarp(); drawPerch(dt); drawGull(dt); }
       drawSkyOver();
       drawNight();
       if (!reduced) { drawRainAir(); drawParty(dt); }
@@ -1340,6 +1535,9 @@ export function startSea(canvas: HTMLCanvasElement, opts: { onCatch?: (lure: Lur
   // ¿el clic ha sido sobre un huevo de Pascua? (coordenadas de pixel art)
   function eggClick(x: number, y: number) {
     const D = dockCache;
+    if (pg && (pg.st === 'sit' || pg.st === 'steal') && Math.hypot(x - pg.x, y - (pg.y - 3)) < 7) { scareGull(); return true; }
+    if (crab && Math.hypot(x - crab.x, y - crab.y) < 6) { crab.dur = Math.max(0.3, (now - crab.at) + 0.6); crab.pause = -1; return true; }
+    if (D && x >= D.x + 5 && x <= D.x + 15 && y >= D.y && y <= D.y + 9) { setRadio(!radioOn); sfx('ui'); return true; }
     if (D && x >= D.x + 42 && x <= D.x + 54 && y >= D.y + 10 && y <= D.y + 22) { setFeeding(!feeding); return true; }
     if (D && x >= D.x + 5 && x <= D.x + 23 && y >= D.y + 8 && y <= D.y + 24) {
       boxShake = now + 0.25; sfx('knock');

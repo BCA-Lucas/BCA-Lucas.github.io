@@ -99,11 +99,57 @@ export function play(n: string, p = 1) {
   SFX[n](p);
 }
 
+// ── Radio del muelle: una cancioncilla tranquila (Do–Lam–Fa–Sol) que suena como por un altavoz pequeño ──
+let radioOn = true, radioBus: GainNode | null = null, radioTimer = 0, nextStep = 0, step = 0;
+const STEP = 60 / 88 / 4; // semicorcheas a 88 ppm
+const _ = -1;
+const MELODY = [
+  76, _, 79, _, 81, _, 79, 76, _, 74, _, 72, _, _, _, _,
+  72, _, 76, _, 81, _, 79, _, 76, _, 74, _, 76, _, _, _,
+  77, _, 76, _, 72, _, 69, _, 72, _, _, _, 74, _, 72, _,
+  74, _, 79, _, 74, _, 71, _, 74, _, 76, _, 79, _, _, _,
+];
+const CHORDS = [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]];
+const BASS = [48, 45, 41, 43];
+const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
+function note(t: number, f: number, dur: number, type: OscillatorType, vol: number) {
+  const o = ac!.createOscillator(), g = ac!.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(radioBus!); o.start(t); o.stop(t + dur + 0.02);
+}
+function radioTick() {
+  if (!ac || !radioBus) return;
+  while (nextStep < ac.currentTime + 0.25) {
+    const i = step % 64, bar = Math.floor(i / 16), t = nextStep;
+    if (MELODY[i] > 0) note(t, hz(MELODY[i]), STEP * 1.8, 'triangle', 0.09);
+    if (i % 16 === 0 || i % 16 === 8) note(t, hz(BASS[bar]), STEP * 6, 'sine', 0.14);
+    if (i % 8 === 4) CHORDS[bar].forEach((m) => note(t, hz(m), STEP * 2.5, 'square', 0.012));
+    step++; nextStep += STEP;
+  }
+}
+function syncRadio() {
+  const play = on && radioOn && !!ac;
+  if (play && !radioTimer) {
+    if (!radioBus) {
+      // altavoz pequeño: se cortan graves y agudos
+      radioBus = ac!.createGain(); radioBus.gain.value = 0.5;
+      const hp = ac!.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 200;
+      const lp = ac!.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+      radioBus.connect(hp).connect(lp).connect(master);
+    }
+    nextStep = ac!.currentTime + 0.1;
+    radioTimer = window.setInterval(radioTick, 60);
+  } else if (!play && radioTimer) { clearInterval(radioTimer); radioTimer = 0; }
+}
+addEventListener('sea:radio', (e) => { radioOn = (e as CustomEvent).detail.on; syncRadio(); });
+
 export function setSound(v: boolean) {
   on = v;
   try { localStorage.setItem(KEY, v ? '1' : '0'); } catch { /* sin almacenamiento */ }
   if (v) { ensure(); void ac!.resume(); }
   if (ac) master.gain.setTargetAtTime(v ? 0.55 : 0, ac.currentTime, 0.15);
+  syncRadio();
 }
 export const soundOn = () => on;
 /** ¿Lo dejó encendido la última vez? (el navegador exige un gesto antes de sonar) */
